@@ -3,7 +3,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import express, { Request, Response, NextFunction } from 'express';
+import express from 'express';
+import type { Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { createServer as createViteServer } from 'vite';
 import { asc, desc, eq } from 'drizzle-orm';
@@ -33,7 +34,8 @@ import {
 } from './src/db/queries.ts';
 import { buildCsvDocument, parseCsvText } from './src/lib/csv.ts';
 import { runExportMarketResearch, runWhatsAppAssistantChat } from './src/lib/gemini.ts';
-import { AuthRequest, requireAuth, requireRole } from './src/middleware/auth.ts';
+import { requireAuth, requireRole } from './src/middleware/auth.ts';
+import type { AuthRequest } from './src/middleware/auth.ts';
 
 dotenv.config();
 
