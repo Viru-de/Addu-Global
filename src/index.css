@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Outfit', system-ui, sans-serif;
+    --font-sans: 'Noto Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+    --color-petrol: #0B4654;
+    --color-teal: #15505E;
+    --color-teal-hover: #1F5A68;
+    --color-ice: #F0FDFE;
+    --color-coral: #FF6D45;
+    --color-coral-hover: #FF853F;
+    --color-peach: #FAF0ED;
+    --color-ink: #0C2318;
+    --color-body: #4D6459;
+    --color-muted: #9DAAA4;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    color: #0C2318;
+    background-color: #0B4654;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Loginet Demo 06 Lite Coral Pill CTA Button (.dtbtn) */
+.dtbtn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  background-color: #FF6D45;
+  color: #ffffff;
+  border-radius: 45px;
+  overflow: hidden;
+  transition: all 300ms ease;
+}
+
+.dtbtn::after {
+  position: absolute;
+  content: "";
+  width: 0%;
+  height: 100%;
+  left: 50%;
+  top: 0;
+  background-color: #0C2318;
+  z-index: -1;
+  border-radius: 45px;
+  transition: all 300ms ease;
+}
+
+.dtbtn:hover::after {
+  width: 100%;
+  left: 0;
+}
+
+.dtbtn:hover {
+  color: #ffffff;
+}
+
+@keyframes marquee-scroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 32s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

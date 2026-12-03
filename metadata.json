@@ -1,0 +1,6 @@
+{
+  "name": "Addu Global",
+  "description": "India-based international fresh fruits and vegetables import-export enterprise serving Dubai, UAE, GCC, Singapore, Malaysia, and global wholesale markets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
