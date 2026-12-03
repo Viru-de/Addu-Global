@@ -1197,7 +1197,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#0B4654] text-[#0C2318]">
+    <div className="min-h-screen flex flex-col bg-[#0B4654] text-[#0C2318] overflow-x-clip">
       <Navbar
         currentPath={currentPath}
         companyName={contact.companyName || 'ADDU GLOBAL'}
@@ -1205,6 +1205,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         locationTitle={displayLocation}
         email={displayEmail}
         phone={displayPhone}
+        whatsappNumber={whatsappNum}
         onNavigate={onNavigate}
         onRequestQuote={() => scrollToEnquiry()}
       />

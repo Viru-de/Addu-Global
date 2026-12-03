@@ -1,5 +1,6 @@
 import { asc, desc, eq, sql } from 'drizzle-orm';
-import { db } from './index.ts';
+import { db, isDatabaseConfigured } from './index.ts';
+import { memoryStore } from './memoryStore.ts';
 import {
   blogs,
   categories,
@@ -24,8 +25,17 @@ import {
 } from './seedData.ts';
 
 let seedingPromise: Promise<void> | null = null;
+let memoryFallbackActive = !isDatabaseConfigured;
+
+export function shouldUseMemoryStore(): boolean {
+  return memoryFallbackActive || !isDatabaseConfigured;
+}
 
 export async function ensureDatabaseSeeded(): Promise<void> {
+  if (shouldUseMemoryStore()) {
+    memoryStore.ensureSeeded();
+    return;
+  }
   if (!seedingPromise) {
     seedingPromise = (async () => {
       try {
@@ -283,8 +293,9 @@ export async function ensureDatabaseSeeded(): Promise<void> {
         }
       } catch (error) {
         seedingPromise = null;
-        console.error('Database seeding failed:', error);
-        throw new Error('Failed to initialize database records.', { cause: error });
+        console.warn('Database unreachable — activating in-memory fallback store:', error);
+        memoryFallbackActive = true;
+        memoryStore.ensureSeeded();
       }
     })();
   }
@@ -292,6 +303,43 @@ export async function ensureDatabaseSeeded(): Promise<void> {
 }
 
 export async function getOrCreateUser(uid: string, email: string, displayName: string) {
+  if (shouldUseMemoryStore()) {
+    memoryStore.ensureSeeded();
+    const byUid = memoryStore.users.find((u) => u.uid === uid);
+    if (byUid) {
+      byUid.email = email || byUid.email;
+      byUid.displayName = displayName || byUid.displayName;
+      byUid.updatedAt = new Date();
+      return byUid;
+    }
+    if (email) {
+      const byEmail = memoryStore.users.find(
+        (u) => u.email.toLowerCase() === email.toLowerCase()
+      );
+      if (byEmail) {
+        byEmail.uid = uid;
+        byEmail.displayName = displayName || byEmail.displayName;
+        byEmail.updatedAt = new Date();
+        return byEmail;
+      }
+    }
+    const assignedRole =
+      memoryStore.users.length === 0 || email.toLowerCase() === 'viru.patel513@gmail.com'
+        ? 'super_admin'
+        : 'admin';
+    const created = {
+      id: memoryStore.nextId('users'),
+      uid,
+      email: email.toLowerCase(),
+      displayName,
+      role: assignedRole,
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    memoryStore.users.push(created);
+    return created;
+  }
   try {
     const existing = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
     if (existing.length > 0) {
@@ -358,6 +406,44 @@ export async function getOrCreateUser(uid: string, email: string, displayName: s
 export async function getPublicSiteData() {
   try {
     await ensureDatabaseSeeded();
+    if (shouldUseMemoryStore()) {
+      const cats = memoryStore.categories
+        .filter((c) => c.isActive)
+        .sort(
+          (a, b) =>
+            a.type.localeCompare(b.type) ||
+            a.sortOrder - b.sortOrder ||
+            a.name.localeCompare(b.name)
+        );
+      const prods = memoryStore.products
+        .filter((p) => p.isPublished)
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+      const pubBlogs = memoryStore.blogs
+        .filter((b) => b.isPublished)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      const pubGallery = memoryStore.galleryItems
+        .filter((g) => g.isPublished)
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+      const verifiedTestimonials = memoryStore.testimonials
+        .filter((t) => t.isPublished && t.isVerified)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      const heroCfg = (memoryStore.settings.heroConfig || {}) as Record<string, unknown>;
+      const bannersEnabled = heroCfg.bannersEnabled !== false;
+      const activeBanners = bannersEnabled
+        ? memoryStore.heroBanners
+            .filter((b) => b.status === 'published' && b.isEnabled)
+            .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+        : [];
+      return {
+        categories: cats,
+        products: prods,
+        settings: memoryStore.settings,
+        blogs: pubBlogs,
+        gallery: pubGallery,
+        testimonials: verifiedTestimonials,
+        banners: activeBanners,
+      };
+    }
     const [
       cats,
       prods,
@@ -430,6 +516,12 @@ export async function getPublicSiteData() {
 export async function getProductBySlug(slug: string, includeUnpublished = false) {
   try {
     await ensureDatabaseSeeded();
+    if (shouldUseMemoryStore()) {
+      const found = memoryStore.products.find((p) => p.slug === slug);
+      if (!found) return null;
+      if (!includeUnpublished && !found.isPublished) return null;
+      return found;
+    }
     const rows = await db
       .select()
       .from(products)
@@ -447,6 +539,12 @@ export async function getProductBySlug(slug: string, includeUnpublished = false)
 export async function getBlogBySlug(slug: string, includeUnpublished = false) {
   try {
     await ensureDatabaseSeeded();
+    if (shouldUseMemoryStore()) {
+      const found = memoryStore.blogs.find((b) => b.slug === slug);
+      if (!found) return null;
+      if (!includeUnpublished && !found.isPublished) return null;
+      return found;
+    }
     const rows = await db.select().from(blogs).where(eq(blogs.slug, slug)).limit(1);
     if (rows.length === 0) return null;
     if (!includeUnpublished && !rows[0].isPublished) return null;
@@ -472,6 +570,31 @@ export async function createEnquiry(input: {
 }) {
   try {
     await ensureDatabaseSeeded();
+    if (shouldUseMemoryStore()) {
+      const now = new Date();
+      const created = {
+        id: memoryStore.nextId('enquiries'),
+        fullName: input.fullName,
+        companyName: input.companyName,
+        email: input.email,
+        whatsappNumber: input.whatsappNumber,
+        country: input.country,
+        productId: input.productId ?? null,
+        productName: input.productName,
+        requiredQuantity: input.requiredQuantity,
+        packagingPreference: input.packagingPreference,
+        message: input.message || '',
+        status: 'New',
+        internalNotes: '',
+        followUpDate: '',
+        source: input.source || 'website',
+        isRead: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      memoryStore.enquiries.unshift(created);
+      return created;
+    }
     const inserted = await db
       .insert(enquiries)
       .values({
@@ -501,13 +624,29 @@ export async function getAdminOverview() {
   try {
     await ensureDatabaseSeeded();
     const [allProducts, allCategories, allEnquiries, recentResearch, allBlogs] =
-      await Promise.all([
-        db.select().from(products).orderBy(desc(products.updatedAt)),
-        db.select().from(categories).orderBy(asc(categories.sortOrder)),
-        db.select().from(enquiries).orderBy(desc(enquiries.createdAt)),
-        db.select().from(researchLogs).orderBy(desc(researchLogs.createdAt)).limit(5),
-        db.select().from(blogs).orderBy(desc(blogs.updatedAt)),
-      ]);
+      shouldUseMemoryStore()
+        ? [
+            [...memoryStore.products].sort(
+              (a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()
+            ),
+            [...memoryStore.categories].sort((a, b) => a.sortOrder - b.sortOrder),
+            [...memoryStore.enquiries].sort(
+              (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+            ),
+            [...memoryStore.researchLogs]
+              .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+              .slice(0, 5),
+            [...memoryStore.blogs].sort(
+              (a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()
+            ),
+          ]
+        : await Promise.all([
+            db.select().from(products).orderBy(desc(products.updatedAt)),
+            db.select().from(categories).orderBy(asc(categories.sortOrder)),
+            db.select().from(enquiries).orderBy(desc(enquiries.createdAt)),
+            db.select().from(researchLogs).orderBy(desc(researchLogs.createdAt)).limit(5),
+            db.select().from(blogs).orderBy(desc(blogs.updatedAt)),
+          ]);
 
     const fruitCategoriesCount = allCategories.filter((c) => c.type === 'fruit').length;
     const vegetableCategoriesCount = allCategories.filter(
@@ -572,6 +711,45 @@ export async function getAdminOverview() {
 export async function getAllAdminData() {
   try {
     await ensureDatabaseSeeded();
+    if (shouldUseMemoryStore()) {
+      return {
+        categories: [...memoryStore.categories].sort(
+          (a, b) =>
+            a.type.localeCompare(b.type) ||
+            a.sortOrder - b.sortOrder ||
+            a.name.localeCompare(b.name)
+        ),
+        products: [...memoryStore.products].sort(
+          (a, b) => a.sortOrder - b.sortOrder || a.id - b.id
+        ),
+        enquiries: [...memoryStore.enquiries].sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+        ),
+        settings: memoryStore.settings,
+        researchLogs: [...memoryStore.researchLogs].sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+        ),
+        mediaAssets: [...memoryStore.mediaAssets].sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+        ),
+        users: [...memoryStore.users].sort((a, b) => a.id - b.id),
+        blogs: [...memoryStore.blogs].sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+        ),
+        gallery: [...memoryStore.galleryItems].sort(
+          (a, b) => a.sortOrder - b.sortOrder || a.id - b.id
+        ),
+        testimonials: [...memoryStore.testimonials].sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+        ),
+        newsletterSubscribers: [...memoryStore.newsletterSubscribers].sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+        ),
+        banners: [...memoryStore.heroBanners].sort(
+          (a, b) => a.sortOrder - b.sortOrder || a.id - b.id
+        ),
+      };
+    }
     const [
       allCategories,
       allProducts,
@@ -629,6 +807,9 @@ export async function getAllAdminData() {
 }
 
 export async function verifyDatabaseSchemaColumns() {
+  if (shouldUseMemoryStore()) {
+    return [];
+  }
   try {
     const result = await db.execute(
       sql`SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position`

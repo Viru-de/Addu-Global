@@ -17,6 +17,12 @@
     --color-muted: #9DAAA4;
   }
 
+  html,
+  body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
