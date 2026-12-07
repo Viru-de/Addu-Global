@@ -5,6 +5,8 @@ import {
   Award,
   Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   ExternalLink,
   Facebook,
@@ -26,6 +28,7 @@ import {
 import {
   BlogPost,
   Category,
+  GalleryImage,
   GalleryItem,
   HeroBanner,
   HomepageSectionConfig,
@@ -38,6 +41,7 @@ import { HeroBannerSection } from './HeroBannerSection.tsx';
 import { ProductCatalogue } from './ProductCatalogue.tsx';
 import { ProductDetailPage } from './ProductDetailPage.tsx';
 import { BlogDetailPage, BlogListPage } from './BlogPages.tsx';
+import { GalleryPage } from './GalleryPage.tsx';
 import { ExportMarketsMap } from './ExportMarketsMap.tsx';
 import { GoogleLocationMap } from './GoogleLocationMap.tsx';
 import { EnquiryForm } from './EnquiryForm.tsx';
@@ -50,6 +54,7 @@ interface PublicWebsiteProps {
   products: Product[];
   blogs: BlogPost[];
   gallery: GalleryItem[];
+  galleryImages?: GalleryImage[];
   testimonials: Testimonial[];
   banners: HeroBanner[];
   settings: SiteSettingsMap;
@@ -77,6 +82,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   products,
   blogs,
   gallery,
+  galleryImages = [],
   testimonials,
   banners,
   settings,
@@ -87,7 +93,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   const [selectedEnquiryCountry, setSelectedEnquiryCountry] =
     useState<string>('Dubai, UAE');
   const [galleryCategory, setGalleryCategory] = useState<string>('All');
-  const [lightboxItem, setLightboxItem] = useState<GalleryItem | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   // Footer Newsletter Subscription
   const [newsletterEmail, setNewsletterEmail] = useState('');
@@ -257,18 +263,46 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
     [testimonials]
   );
 
+  const showcaseItems = useMemo(() => {
+    if (galleryImages.length > 0) {
+      return galleryImages.map((img) => ({
+        id: img.id,
+        title: img.title,
+        category: img.category,
+        caption: img.description,
+        imageUrl: img.imageUrl,
+        imageAlt: img.altText || img.title,
+      }));
+    }
+    return gallery.map((item) => ({
+      id: item.id,
+      title: item.title,
+      category: item.category,
+      caption: item.caption,
+      imageUrl: item.imageUrl,
+      imageAlt: item.imageAlt || item.title,
+    }));
+  }, [galleryImages, gallery]);
+
   const galleryCategories = useMemo(
-    () => ['All', ...Array.from(new Set(gallery.map((g) => g.category)))],
-    [gallery]
+    () => ['All', ...Array.from(new Set(showcaseItems.map((g) => g.category)))],
+    [showcaseItems]
   );
 
   const filteredGallery = useMemo(
     () =>
       galleryCategory === 'All'
-        ? gallery
-        : gallery.filter((g) => g.category === galleryCategory),
-    [gallery, galleryCategory]
+        ? showcaseItems
+        : showcaseItems.filter((g) => g.category === galleryCategory),
+    [showcaseItems, galleryCategory]
   );
+
+  const activeLightboxItem =
+    lightboxIndex !== null && filteredGallery[lightboxIndex]
+      ? filteredGallery[lightboxIndex]
+      : null;
+
+  const isGalleryPage = currentPath === '/gallery' || currentPath === '/images';
 
   const initialCatalogueType: 'all' | 'fruit' | 'vegetable' =
     currentPath === '/fruits'
@@ -748,12 +782,15 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                   </h2>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {galleryCategories.map((cat) => (
                     <button
                       key={cat}
                       type="button"
-                      onClick={() => setGalleryCategory(cat)}
+                      onClick={() => {
+                        setGalleryCategory(cat);
+                        setLightboxIndex(null);
+                      }}
                       className={`px-4 py-2 text-xs font-medium rounded-[30px] border transition-colors cursor-pointer ${
                         galleryCategory === cat
                           ? 'bg-[#FF6D45] text-white border-[#FF6D45]'
@@ -763,42 +800,67 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                       {cat}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/gallery')}
+                    className="px-4 py-2 text-xs font-semibold rounded-[30px] bg-white text-[#0B4654] hover:bg-[#FF6D45] hover:text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span>Full Gallery</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
 
               {/* Demo 06 Lite .single_case_study cards (#15505E rounded-24px p-4) */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {filteredGallery.map((item) => (
+              {filteredGallery.length === 0 ? (
+                <div className="bg-[#15505E] rounded-[24px] p-10 text-center border border-white/10">
+                  <p className="text-lg font-medium text-white">
+                    Upload &amp; publish export photos in the Admin Dashboard to feature them here.
+                  </p>
                   <button
-                    key={item.id}
                     type="button"
-                    onClick={() => setLightboxItem(item)}
-                    className="group text-left bg-[#15505E] rounded-[24px] p-4 hover:bg-[#1F5A68] transition-colors cursor-pointer"
+                    onClick={() => onNavigate('/gallery')}
+                    className="mt-4 dtbtn px-6 py-2.5 text-sm font-medium gap-2 cursor-pointer"
                   >
-                    <div className="aspect-[16/10] w-full rounded-[15px] overflow-hidden bg-[#0B4654]">
-                      <img
-                        src={item.imageUrl}
-                        alt={item.imageAlt || item.title}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
-                      />
-                    </div>
-                    <div className="pt-6 pb-2 px-3 flex items-end justify-between gap-4">
-                      <div>
-                        <span className="inline-block px-4 py-1 rounded-[20px] bg-white/8 text-[#FF6D45] text-xs font-medium mb-2.5">
-                          {item.category}
-                        </span>
-                        <h3 className="text-xl sm:text-2xl font-semibold text-white group-hover:text-[#FF853F] transition-colors">
-                          {item.title}
-                        </h3>
-                      </div>
-                      <span className="w-12 h-12 rounded-full bg-[#0B4654] group-hover:bg-[#FF6D45] text-[#FF6D45] group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
-                        <ArrowUpRight className="w-5 h-5" />
-                      </span>
-                    </div>
+                    <span>View Gallery Page</span>
+                    <ArrowRight className="w-4 h-4" />
                   </button>
-                ))}
-              </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {filteredGallery.slice(0, 6).map((item, idx) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setLightboxIndex(idx)}
+                      className="group text-left bg-[#15505E] rounded-[24px] p-4 hover:bg-[#1F5A68] transition-colors cursor-pointer"
+                    >
+                      <div className="aspect-[16/10] w-full rounded-[15px] overflow-hidden bg-[#0B4654]">
+                        <img
+                          src={item.imageUrl}
+                          alt={item.imageAlt || item.title}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                        />
+                      </div>
+                      <div className="pt-6 pb-2 px-3 flex items-end justify-between gap-4">
+                        <div>
+                          <span className="inline-block px-4 py-1 rounded-[20px] bg-white/8 text-[#FF6D45] text-xs font-medium mb-2.5">
+                            {item.category}
+                          </span>
+                          <h3 className="text-xl sm:text-2xl font-semibold text-white group-hover:text-[#FF853F] transition-colors">
+                            {item.title}
+                          </h3>
+                        </div>
+                        <span className="w-12 h-12 rounded-full bg-[#0B4654] group-hover:bg-[#FF6D45] text-[#FF6D45] group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
+                          <ArrowUpRight className="w-5 h-5" />
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </section>
         );
@@ -1227,6 +1289,11 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
           />
         ) : isBlogIndex ? (
           <BlogListPage blogs={blogs} onNavigate={onNavigate} />
+        ) : isGalleryPage ? (
+          <GalleryPage
+            initialImages={galleryImages}
+            onRequestQuote={() => scrollToEnquiry()}
+          />
         ) : showHomeAllSections ? (
           sectionOrder.map((sec) => renderSectionByKey(sec))
         ) : (
@@ -1294,40 +1361,71 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         )}
       </main>
 
-      {/* Lightbox Modal for Gallery */}
-      {lightboxItem && (
+      {/* Lightbox Modal for Export Showcase with Previous/Next */}
+      {activeLightboxItem && lightboxIndex !== null && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
-          onClick={() => setLightboxItem(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeLightboxItem.title}
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setLightboxIndex(null)}
         >
           <div
-            className="bg-white max-w-3xl w-full rounded-[24px] overflow-hidden shadow-2xl"
+            className="bg-white max-w-4xl w-full rounded-[24px] overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="relative aspect-[16/10] bg-black">
+            <div className="relative bg-[#081F26] flex items-center justify-center min-h-[260px] max-h-[70vh]">
               <img
-                src={lightboxItem.imageUrl}
-                alt={lightboxItem.imageAlt || lightboxItem.title}
+                src={activeLightboxItem.imageUrl}
+                alt={activeLightboxItem.imageAlt || activeLightboxItem.title}
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
+                className="max-h-[70vh] w-auto max-w-full object-contain"
               />
               <button
                 type="button"
-                onClick={() => setLightboxItem(null)}
+                onClick={() => setLightboxIndex(null)}
                 aria-label="Close photo preview"
-                className="absolute top-3 right-3 w-10 h-10 bg-[#FF6D45] text-white rounded-full flex items-center justify-center hover:bg-[#0B4654] transition-colors"
+                className="absolute top-3 right-3 w-10 h-10 bg-[#FF6D45] text-white rounded-full flex items-center justify-center hover:bg-[#0B4654] transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
+              {filteredGallery.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightboxIndex(
+                        (lightboxIndex - 1 + filteredGallery.length) % filteredGallery.length
+                      )
+                    }
+                    aria-label="Previous image"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 hover:bg-[#FF6D45] text-white flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightboxIndex((lightboxIndex + 1) % filteredGallery.length)
+                    }
+                    aria-label="Next image"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 hover:bg-[#FF6D45] text-white flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </>
+              )}
             </div>
             <div className="p-6">
               <span className="inline-block px-4 py-1 rounded-[20px] bg-[#FAF0ED] text-[#FF6D45] text-xs font-medium">
-                {lightboxItem.category}
+                {activeLightboxItem.category}
               </span>
               <h3 className="text-xl font-semibold text-[#0B4654] mt-2">
-                {lightboxItem.title}
+                {activeLightboxItem.title}
               </h3>
-              <p className="text-sm text-[#4D6459] mt-1">{lightboxItem.caption}</p>
+              {activeLightboxItem.caption && (
+                <p className="text-sm text-[#4D6459] mt-1">{activeLightboxItem.caption}</p>
+              )}
             </div>
           </div>
         </div>
@@ -1459,6 +1557,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                 { label: 'About Us', path: '/about' },
                 { label: 'Export Markets', path: '/markets' },
                 { label: 'Quality & Packaging', path: '/quality' },
+                { label: 'Gallery', path: '/gallery' },
                 { label: 'Blog & Insights', path: '/blog' },
                 { label: 'Contact', path: '/contact' },
               ].map((link) => (

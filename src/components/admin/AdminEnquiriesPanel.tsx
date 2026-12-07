@@ -32,6 +32,16 @@ export const AdminEnquiriesPanel: React.FC<AdminEnquiriesPanelProps> = ({
   const [status, setStatus] = useState<Enquiry['status']>('New');
   const [saving, setSaving] = useState(false);
 
+  // Convert Enquiry -> Export Order state
+  const [convertOpen, setConvertOpen] = useState(false);
+  const [orderPrice, setOrderPrice] = useState('12000');
+  const [orderCurrency, setOrderCurrency] = useState('USD');
+  const [orderQuantity, setOrderQuantity] = useState('');
+  const [orderShippingMode, setOrderShippingMode] = useState('Sea Reefer');
+  const [orderPaymentStatus, setOrderPaymentStatus] = useState('Pending');
+  const [converting, setConverting] = useState(false);
+  const [convertFeedback, setConvertFeedback] = useState<string | null>(null);
+
   const openEnquiry = async (enq: Enquiry) => {
     setSelected(enq);
     setNotes(enq.internalNotes || '');
@@ -327,6 +337,15 @@ export const AdminEnquiriesPanel: React.FC<AdminEnquiriesPanelProps> = ({
         )}
       </div>
 
+      {convertFeedback && (
+        <div className="p-3 bg-[#F0FDFE] border border-[#0B4654]/20 text-[#0B4654] text-xs font-medium rounded-sm flex items-center justify-between">
+          <span>{convertFeedback}</span>
+          <button type="button" onClick={() => setConvertFeedback(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Enquiry Detail Modal */}
       {selected && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
@@ -337,7 +356,7 @@ export const AdminEnquiriesPanel: React.FC<AdminEnquiriesPanelProps> = ({
             <div className="flex items-start justify-between border-b border-[#153D2C]/10 pb-4">
               <div>
                 <p className="text-xs text-[#39834B] font-medium">
-                  Enquiry #{selected.id} · Source: {selected.source}
+                  {selected.enquiryReference || `Enquiry #${selected.id}`} · Source: {selected.source}
                 </p>
                 <h3 className="text-xl font-bold text-[#153D2C] mt-0.5">
                   {selected.fullName} — {selected.companyName}
@@ -451,7 +470,19 @@ export const AdminEnquiriesPanel: React.FC<AdminEnquiriesPanelProps> = ({
                 </a>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {selected.status !== 'Converted' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderQuantity(selected.requiredQuantity);
+                      setConvertOpen(true);
+                    }}
+                    className="px-3.5 py-2 bg-[#FF6D45] text-white text-xs font-semibold rounded-md hover:bg-[#0B4654]"
+                  >
+                    Convert to Export Order
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={async () => {
@@ -475,6 +506,133 @@ export const AdminEnquiriesPanel: React.FC<AdminEnquiriesPanelProps> = ({
               </div>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Transactional Convert Enquiry -> Export Order Modal */}
+      {selected && convertOpen && (
+        <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-sm max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#153D2C]/10 pb-3">
+              <h3 className="text-base font-bold text-[#153D2C]">
+                Convert {selected.enquiryReference || `#${selected.id}`} to Export Order
+              </h3>
+              <button type="button" onClick={() => setConvertOpen(false)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-[#4D6459]">
+              This runs an atomic database transaction to link or register{' '}
+              <strong>{selected.companyName}</strong> in Buyers, create an active Export Order, and mark this enquiry as Converted.
+            </p>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold mb-1">Confirmed Quantity</label>
+                <input
+                  type="text"
+                  value={orderQuantity}
+                  onChange={(e) => setOrderQuantity(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-[#153D2C]/20 rounded-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Order Price</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={orderPrice}
+                    onChange={(e) => setOrderPrice(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-[#153D2C]/20 rounded-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Currency</label>
+                  <select
+                    value={orderCurrency}
+                    onChange={(e) => setOrderCurrency(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-[#153D2C]/20 rounded-sm bg-white"
+                  >
+                    <option value="USD">USD</option>
+                    <option value="AED">AED</option>
+                    <option value="EUR">EUR</option>
+                    <option value="INR">INR</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Freight Mode</label>
+                  <input
+                    type="text"
+                    value={orderShippingMode}
+                    onChange={(e) => setOrderShippingMode(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-[#153D2C]/20 rounded-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Payment Status</label>
+                  <select
+                    value={orderPaymentStatus}
+                    onChange={(e) => setOrderPaymentStatus(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-[#153D2C]/20 rounded-sm bg-white"
+                  >
+                    <option value="Pending">Pending</option>
+                    <option value="Advance Paid">Advance Paid</option>
+                    <option value="LC Issued">LC Issued</option>
+                    <option value="Paid">Paid</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConvertOpen(false)}
+                className="px-4 py-2 text-xs font-semibold border border-[#153D2C]/20 rounded-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={converting}
+                onClick={async () => {
+                  setConverting(true);
+                  try {
+                    const res = await authFetch(`/api/enquiries/${selected.id}/convert-order`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        price: Number(orderPrice) || 0,
+                        currency: orderCurrency,
+                        quantity: orderQuantity || selected.requiredQuantity,
+                        paymentStatus: orderPaymentStatus,
+                        shippingDetails: {
+                          mode: orderShippingMode,
+                          portOfDischarge: selected.country,
+                        },
+                      }),
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Conversion failed');
+                    setConvertOpen(false);
+                    setSelected(null);
+                    setConvertFeedback(
+                      `Created Export Order ${data.order?.orderReference || ''} and linked buyer account.`
+                    );
+                    await onRefresh();
+                  } catch (err: any) {
+                    setConvertFeedback(err.message || 'Conversion failed');
+                  } finally {
+                    setConverting(false);
+                  }
+                }}
+                className="px-4 py-2 bg-[#FF6D45] text-white text-xs font-semibold rounded-sm hover:bg-[#0B4654]"
+              >
+                {converting ? 'Converting...' : 'Confirm & Create Order'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

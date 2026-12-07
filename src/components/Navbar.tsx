@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   ChevronDown,
@@ -37,18 +37,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [productsMenuOpen, setProductsMenuOpen] = useState(false);
   const [mobileProductsOpen, setMobileProductsOpen] = useState(false);
 
-  const headerRef = useRef<HTMLElement | null>(null);
-  const toggleBtnRef = useRef<HTMLButtonElement | null>(null);
-
-  const isProductsActive =
-    currentPath.startsWith('/products') ||
-    currentPath === '/fruits' ||
-    currentPath === '/vegetables';
-
   const cleanWa = (whatsappNumber || phone).replace(/[^0-9]/g, '') || '919755848187';
-  const cleanPhoneHref = `tel:${(phone || '+919755848187').replace(/\s+/g, '')}`;
-  const whatsappHref = `https://wa.me/${cleanWa}?text=${encodeURIComponent(
-    'Hello ADDU GLOBAL, I would like to enquire about fresh fruits & vegetables export from India.'
+  const waHref = `https://wa.me/${cleanWa}?text=${encodeURIComponent(
+    'Hello ADDU GLOBAL, I would like to enquire about bulk fresh fruits & vegetables export.'
   )}`;
 
   const handleLink = (path: string) => {
@@ -58,94 +49,65 @@ export const Navbar: React.FC<NavbarProps> = ({
     onNavigate(path);
   };
 
-  // Close menus on route change
+  // Close drawer on Escape key and lock background body scroll while drawer is open
   useEffect(() => {
-    setMobileOpen(false);
-    setProductsMenuOpen(false);
-  }, [currentPath]);
+    if (!mobileOpen) return;
 
-  // Escape key closes open mobile or dropdown menus
-  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (mobileOpen) {
-          setMobileOpen(false);
-          toggleBtnRef.current?.focus();
-        }
-        if (productsMenuOpen) {
-          setProductsMenuOpen(false);
-        }
+        setMobileOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mobileOpen, productsMenuOpen]);
 
-  // Outside click / touch closes mobile menu
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const handleOutside = (e: MouseEvent | TouchEvent) => {
-      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
-        setMobileOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('touchstart', handleOutside, { passive: true });
     return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('touchstart', handleOutside);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
     };
   }, [mobileOpen]);
 
-  // Automatically close mobile drawer when resizing up to desktop (1024px+)
+  // Close drawer automatically if resized up to desktop breakpoint (>= 1024px)
   useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1024px)');
-    const onChange = (e: MediaQueryListEvent) => {
-      if (e.matches) {
+    const onResize = () => {
+      if (window.innerWidth >= 1024 && mobileOpen) {
         setMobileOpen(false);
       }
     };
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [mobileOpen]);
+
+  const isProductsActive =
+    currentPath.startsWith('/products') ||
+    currentPath === '/fruits' ||
+    currentPath === '/vegetables';
 
   return (
     <>
-      {/* Backdrop Overlay behind sticky header & mobile drawer */}
-      <div
-        aria-hidden="true"
-        onClick={() => setMobileOpen(false)}
-        className={`fixed inset-0 z-50 bg-[#0C2318]/45 backdrop-blur-[1px] lg:hidden transition-opacity duration-300 ${
-          mobileOpen
-            ? 'opacity-100 pointer-events-auto'
-            : 'opacity-0 pointer-events-none'
-        }`}
-      />
-
-      <header
-        ref={headerRef}
-        className="sticky top-0 z-[60] bg-white shadow-sm w-full"
-      >
+      <header className="sticky top-0 z-40 bg-white shadow-sm w-full max-w-full">
         {/* Slim Coral-Orange Top Information Strip (.loginet-header-top: #FF6D45) */}
         <div className="hidden md:block bg-[#FF6D45] text-white text-xs">
-          <div className="max-w-[1320px] mx-auto px-5 lg:px-6 xl:px-10 h-10 flex items-center justify-between gap-4 lg:gap-6">
-            <div className="flex items-center gap-4 lg:gap-6 min-w-0 truncate">
-              <span className="inline-flex items-center gap-2 whitespace-nowrap font-medium min-w-0">
+          <div className="max-w-[1320px] mx-auto px-5 lg:px-6 xl:px-10 h-10 flex items-center justify-between gap-4 min-w-0">
+            <div className="flex items-center gap-5 min-w-0 truncate">
+              <span className="inline-flex items-center gap-2 whitespace-nowrap font-medium">
                 <MapPin className="w-3.5 h-3.5 text-white shrink-0" />
-                <span className="truncate">{locationTitle}</span>
+                <span>{locationTitle}</span>
               </span>
               <a
                 href={`mailto:${email}`}
-                className="inline-flex items-center gap-2 hover:text-[#0C2318] transition-colors whitespace-nowrap font-medium shrink-0"
+                className="inline-flex items-center gap-2 hover:text-[#0C2318] transition-colors whitespace-nowrap font-medium"
               >
                 <Mail className="w-3.5 h-3.5 text-white shrink-0" />
                 <span>{email}</span>
               </a>
             </div>
-            <div className="flex items-center gap-4 lg:gap-6 shrink-0">
+            <div className="flex items-center gap-5 shrink-0">
               <span className="text-white/95 font-medium hidden xl:inline">{tagline}</span>
               <a
-                href={cleanPhoneHref}
+                href={`tel:${phone.replace(/\s+/g, '')}`}
                 className="inline-flex items-center gap-2 font-semibold text-white hover:text-[#0C2318] transition-colors tabular-nums whitespace-nowrap"
               >
                 <Phone className="w-3.5 h-3.5 text-white shrink-0" />
@@ -156,7 +118,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Main Sticky White Navigation Bar */}
-        <div className="max-w-[1320px] mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 xl:px-10 h-20 flex items-center justify-between gap-3 sm:gap-4 xl:gap-6">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-6 xl:px-10 h-16 sm:h-20 flex items-center justify-between gap-3 lg:gap-4 xl:gap-6 min-w-0">
           {/* Brand Logo & Wordmark */}
           <a
             href="/"
@@ -164,21 +126,18 @@ export const Navbar: React.FC<NavbarProps> = ({
               e.preventDefault();
               handleLink('/');
             }}
-            className="flex items-center gap-2.5 sm:gap-3 text-[#0B4654] min-w-0 shrink lg:shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6D45] rounded-lg"
+            className="flex items-center gap-2.5 sm:gap-3 text-[#0B4654] whitespace-nowrap min-w-0 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6D45] rounded-lg"
           >
             <svg
-              width="38"
-              height="38"
+              width="36"
+              height="36"
               viewBox="0 0 38 38"
               fill="none"
               aria-hidden="true"
-              className="w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0"
+              className="shrink-0 w-9 h-9"
             >
               <rect width="38" height="38" rx="10" fill="#0B4654" />
-              <path
-                d="M10 26 C10 16.5 17 10.5 27.5 10.5 C27.5 20 20.5 26 10 26 Z"
-                fill="#15505E"
-              />
+              <path d="M10 26 C10 16.5 17 10.5 27.5 10.5 C27.5 20 20.5 26 10 26 Z" fill="#15505E" />
               <path
                 d="M11 26 C15.5 21.5 20.5 16.5 25.5 12.5"
                 stroke="#FF6D45"
@@ -191,7 +150,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="font-bold text-lg sm:text-xl tracking-tight uppercase block leading-none truncate">
                 {companyName}
               </span>
-              <span className="text-[9.5px] sm:text-[10px] font-semibold uppercase tracking-[0.14em] sm:tracking-[0.16em] text-[#FF6D45] block mt-0.5 truncate">
+              <span className="text-[9.5px] sm:text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FF6D45] block mt-0.5 truncate">
                 Fresh Produce Export
               </span>
             </div>
@@ -200,7 +159,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Desktop Nav Links (1024px and above) */}
           <nav
             aria-label="Primary Navigation"
-            className="hidden lg:flex items-center lg:gap-3.5 xl:gap-7 lg:text-[13.5px] xl:text-[15px] font-medium text-[#0C2318] min-w-0"
+            className="hidden lg:flex items-center lg:gap-3 xl:gap-6 2xl:gap-7 lg:text-[13px] xl:text-[15px] font-medium text-[#0C2318] min-w-0"
             style={{ fontFamily: 'var(--font-display)' }}
           >
             <a
@@ -237,13 +196,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={() => setProductsMenuOpen((v) => !v)}
-                className={`flex items-center gap-1 whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#FF6D45] cursor-pointer ${
+                className={`flex items-center gap-1 whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#FF6D45] ${
                   isProductsActive ? 'text-[#FF6D45] font-semibold' : ''
                 }`}
                 aria-expanded={productsMenuOpen}
+                aria-haspopup="true"
               >
                 <span>Products</span>
-                <ChevronDown className="w-4 h-4" />
+                <ChevronDown className="w-3.5 h-3.5" />
               </button>
 
               {productsMenuOpen && (
@@ -311,6 +271,21 @@ export const Navbar: React.FC<NavbarProps> = ({
             </a>
 
             <a
+              href="/gallery"
+              onClick={(e) => {
+                e.preventDefault();
+                handleLink('/gallery');
+              }}
+              className={`whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#FF6D45] ${
+                currentPath === '/gallery' || currentPath === '/images'
+                  ? 'text-[#FF6D45] font-semibold'
+                  : ''
+              }`}
+            >
+              Gallery
+            </a>
+
+            <a
               href="/blog"
               onClick={(e) => {
                 e.preventDefault();
@@ -342,7 +317,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={onRequestQuote}
-              className="dtbtn hidden sm:inline-flex items-center gap-2.5 xl:gap-3 px-4 xl:px-6 py-2.5 xl:py-3 text-[13.5px] xl:text-[15px] font-medium whitespace-nowrap shrink-0 cursor-pointer"
+              className="dtbtn hidden sm:inline-flex items-center gap-2.5 lg:gap-2 xl:gap-3 px-4 lg:px-4 xl:px-6 py-2.5 lg:py-2.5 xl:py-3 text-sm xl:text-[15px] font-medium whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>Get A Quote</span>
               <span className="w-px h-4 bg-white/60" aria-hidden="true" />
@@ -350,10 +325,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
 
             <button
-              ref={toggleBtnRef}
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
-              className="lg:hidden p-2.5 rounded-full text-[#0B4654] bg-[#F0FDFE] hover:bg-[#FF6D45] hover:text-white active:scale-95 transition-all duration-200 min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 touch-manipulation cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6D45]"
+              className="lg:hidden p-2.5 rounded-full text-[#0B4654] bg-[#F0FDFE] border border-[#0B4654]/15 hover:bg-[#FF6D45] hover:text-white hover:border-[#FF6D45] transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 cursor-pointer"
               aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileOpen}
               aria-controls="mobile-navigation-drawer"
@@ -362,238 +336,199 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           </div>
         </div>
+      </header>
 
-        {/* Mobile & Tablet Navigation Drawer (below 1024px) */}
+      {/* Mobile & Tablet Backdrop + Slide-Out Drawer (<1024px) */}
+      <div
+        className={`fixed inset-0 z-50 lg:hidden transition-opacity duration-300 ${
+          mobileOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+        aria-hidden={!mobileOpen}
+      >
+        {/* Backdrop overlay - outside click closes */}
         <div
+          className="fixed inset-0 bg-[#0C2318]/55 backdrop-blur-[2px]"
+          onClick={() => setMobileOpen(false)}
+        />
+
+        {/* Slide-in Drawer Panel */}
+        <aside
           id="mobile-navigation-drawer"
-          aria-hidden={!mobileOpen}
-          className={`lg:hidden absolute inset-x-0 top-full z-[60] bg-white border-t border-[#0C2318]/10 shadow-2xl overflow-y-auto overscroll-contain max-h-[calc(100dvh-5rem)] md:max-h-[calc(100dvh-7.5rem)] transition-all duration-300 ease-out origin-top ${
-            mobileOpen
-              ? 'opacity-100 translate-y-0 visible pointer-events-auto'
-              : 'opacity-0 -translate-y-2 invisible pointer-events-none'
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile Navigation"
+          className={`fixed top-0 right-0 bottom-0 w-[88vw] max-w-[360px] bg-white shadow-2xl flex flex-col justify-between overflow-y-auto transition-transform duration-300 ease-out ${
+            mobileOpen ? 'translate-x-0' : 'translate-x-full'
           }`}
         >
-          <nav
-            aria-label="Mobile Navigation"
-            className="pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-1.5"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            <a
-              href="/"
-              onClick={(e) => {
-                e.preventDefault();
-                handleLink('/');
-              }}
-              tabIndex={mobileOpen ? 0 : -1}
-              className={`flex items-center w-full px-4 py-3 rounded-[14px] text-[15px] font-medium min-h-[46px] transition-colors touch-manipulation ${
-                currentPath === '/'
-                  ? 'bg-[#F0FDFE] text-[#FF6D45] font-semibold'
-                  : 'text-[#0C2318] hover:bg-[#F0FDFE] hover:text-[#FF6D45]'
-              }`}
-            >
-              Home
-            </a>
-
-            <a
-              href="/about"
-              onClick={(e) => {
-                e.preventDefault();
-                handleLink('/about');
-              }}
-              tabIndex={mobileOpen ? 0 : -1}
-              className={`flex items-center w-full px-4 py-3 rounded-[14px] text-[15px] font-medium min-h-[46px] transition-colors touch-manipulation ${
-                currentPath === '/about'
-                  ? 'bg-[#F0FDFE] text-[#FF6D45] font-semibold'
-                  : 'text-[#0C2318] hover:bg-[#F0FDFE] hover:text-[#FF6D45]'
-              }`}
-            >
-              About Us
-            </a>
-
-            {/* Products with expandable sub-categories */}
-            <div className="space-y-1">
+          <div>
+            {/* Drawer Header */}
+            <div className="px-5 h-16 sm:h-20 flex items-center justify-between border-b border-[#0C2318]/10 bg-[#0B4654] text-white shrink-0">
+              <div className="min-w-0">
+                <p className="font-bold text-base uppercase tracking-tight truncate">
+                  {companyName}
+                </p>
+                <p className="text-[11px] text-[#FF6D45] font-semibold tracking-wide truncate">
+                  {tagline}
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => setMobileProductsOpen((v) => !v)}
-                tabIndex={mobileOpen ? 0 : -1}
-                aria-expanded={mobileProductsOpen}
-                className={`flex items-center justify-between w-full px-4 py-3 rounded-[14px] text-[15px] font-medium min-h-[46px] transition-colors touch-manipulation cursor-pointer ${
-                  isProductsActive
-                    ? 'bg-[#F0FDFE] text-[#FF6D45] font-semibold'
-                    : 'text-[#0C2318] hover:bg-[#F0FDFE] hover:text-[#FF6D45]'
+                onClick={() => setMobileOpen(false)}
+                aria-label="Close navigation menu"
+                className="min-w-[44px] min-h-[44px] rounded-full bg-white/10 hover:bg-[#FF6D45] text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Vertical Navigation Links */}
+            <nav className="p-4 space-y-1.5" aria-label="Mobile Menu Links">
+              <button
+                type="button"
+                onClick={() => handleLink('/')}
+                className={`w-full text-left px-4 py-3 rounded-[14px] text-[15px] font-medium min-h-[46px] flex items-center justify-between transition-colors ${
+                  currentPath === '/'
+                    ? 'bg-[#FAF0ED] text-[#FF6D45] font-semibold'
+                    : 'text-[#0C2318] hover:bg-[#F0FDFE]'
                 }`}
               >
-                <span>Products</span>
-                <ChevronDown
-                  className={`w-4 h-4 transition-transform duration-200 ${
-                    mobileProductsOpen ? 'rotate-180 text-[#FF6D45]' : ''
-                  }`}
-                />
+                <span>Home</span>
               </button>
 
-              {mobileProductsOpen && (
-                <div className="pl-4 space-y-1 border-l-2 border-[#FF6D45]/30 ml-4">
-                  <a
-                    href="/products"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleLink('/products');
-                    }}
-                    tabIndex={mobileOpen ? 0 : -1}
-                    className={`flex items-center w-full px-3.5 py-2.5 rounded-[12px] text-sm font-medium min-h-[42px] transition-colors touch-manipulation ${
-                      currentPath === '/products'
-                        ? 'bg-[#F0FDFE] text-[#FF6D45] font-semibold'
-                        : 'text-[#4D6459] hover:bg-[#F0FDFE] hover:text-[#FF6D45]'
-                    }`}
-                  >
-                    All Export Produce
-                  </a>
-                  <a
-                    href="/fruits"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleLink('/fruits');
-                    }}
-                    tabIndex={mobileOpen ? 0 : -1}
-                    className={`flex items-center w-full px-3.5 py-2.5 rounded-[12px] text-sm font-medium min-h-[42px] transition-colors touch-manipulation ${
-                      currentPath === '/fruits'
-                        ? 'bg-[#F0FDFE] text-[#FF6D45] font-semibold'
-                        : 'text-[#4D6459] hover:bg-[#F0FDFE] hover:text-[#FF6D45]'
-                    }`}
-                  >
-                    Fresh Fruits
-                  </a>
-                  <a
-                    href="/vegetables"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleLink('/vegetables');
-                    }}
-                    tabIndex={mobileOpen ? 0 : -1}
-                    className={`flex items-center w-full px-3.5 py-2.5 rounded-[12px] text-sm font-medium min-h-[42px] transition-colors touch-manipulation ${
-                      currentPath === '/vegetables'
-                        ? 'bg-[#F0FDFE] text-[#FF6D45] font-semibold'
-                        : 'text-[#4D6459] hover:bg-[#F0FDFE] hover:text-[#FF6D45]'
-                    }`}
-                  >
-                    Fresh Vegetables
-                  </a>
-                </div>
-              )}
-            </div>
-
-            <a
-              href="/markets"
-              onClick={(e) => {
-                e.preventDefault();
-                handleLink('/markets');
-              }}
-              tabIndex={mobileOpen ? 0 : -1}
-              className={`flex items-center w-full px-4 py-3 rounded-[14px] text-[15px] font-medium min-h-[46px] transition-colors touch-manipulation ${
-                currentPath === '/markets'
-                  ? 'bg-[#F0FDFE] text-[#FF6D45] font-semibold'
-                  : 'text-[#0C2318] hover:bg-[#F0FDFE] hover:text-[#FF6D45]'
-              }`}
-            >
-              Export Markets
-            </a>
-
-            <a
-              href="/quality"
-              onClick={(e) => {
-                e.preventDefault();
-                handleLink('/quality');
-              }}
-              tabIndex={mobileOpen ? 0 : -1}
-              className={`flex items-center w-full px-4 py-3 rounded-[14px] text-[15px] font-medium min-h-[46px] transition-colors touch-manipulation ${
-                currentPath === '/quality'
-                  ? 'bg-[#F0FDFE] text-[#FF6D45] font-semibold'
-                  : 'text-[#0C2318] hover:bg-[#F0FDFE] hover:text-[#FF6D45]'
-              }`}
-            >
-              Quality &amp; Packaging
-            </a>
-
-            <a
-              href="/blog"
-              onClick={(e) => {
-                e.preventDefault();
-                handleLink('/blog');
-              }}
-              tabIndex={mobileOpen ? 0 : -1}
-              className={`flex items-center w-full px-4 py-3 rounded-[14px] text-[15px] font-medium min-h-[46px] transition-colors touch-manipulation ${
-                currentPath.startsWith('/blog')
-                  ? 'bg-[#F0FDFE] text-[#FF6D45] font-semibold'
-                  : 'text-[#0C2318] hover:bg-[#F0FDFE] hover:text-[#FF6D45]'
-              }`}
-            >
-              Blog
-            </a>
-
-            <a
-              href="/contact"
-              onClick={(e) => {
-                e.preventDefault();
-                handleLink('/contact');
-              }}
-              tabIndex={mobileOpen ? 0 : -1}
-              className={`flex items-center w-full px-4 py-3 rounded-[14px] text-[15px] font-medium min-h-[46px] transition-colors touch-manipulation ${
-                currentPath === '/contact'
-                  ? 'bg-[#F0FDFE] text-[#FF6D45] font-semibold'
-                  : 'text-[#0C2318] hover:bg-[#F0FDFE] hover:text-[#FF6D45]'
-              }`}
-            >
-              Contact
-            </a>
-
-            {/* Prominent Quote CTA, Direct Phone & WhatsApp Action */}
-            <div className="pt-4 mt-3 border-t border-[#0C2318]/10 space-y-3">
               <button
                 type="button"
-                tabIndex={mobileOpen ? 0 : -1}
-                onClick={() => {
-                  setMobileOpen(false);
-                  onRequestQuote();
-                }}
-                className="dtbtn w-full py-3.5 px-6 text-sm font-medium gap-3 justify-center touch-manipulation cursor-pointer min-h-[48px]"
+                onClick={() => handleLink('/about')}
+                className={`w-full text-left px-4 py-3 rounded-[14px] text-[15px] font-medium min-h-[46px] flex items-center justify-between transition-colors ${
+                  currentPath === '/about'
+                    ? 'bg-[#FAF0ED] text-[#FF6D45] font-semibold'
+                    : 'text-[#0C2318] hover:bg-[#F0FDFE]'
+                }`}
               >
-                <span>Get A Quote</span>
-                <span className="w-px h-4 bg-white/60" aria-hidden="true" />
-                <ArrowRight className="w-4 h-4" />
+                <span>About Us</span>
               </button>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <a
-                  href={cleanPhoneHref}
-                  tabIndex={mobileOpen ? 0 : -1}
-                  onClick={() => setMobileOpen(false)}
-                  className="flex items-center justify-center gap-2 w-full px-4 py-3 rounded-[45px] border border-[#0B4654]/15 bg-[#F0FDFE] text-[#0B4654] hover:border-[#FF6D45] hover:text-[#FF6D45] text-xs sm:text-sm font-semibold tabular-nums min-h-[44px] transition-colors touch-manipulation"
+              {/* Products Expandable Submenu */}
+              <div className="rounded-[14px] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setMobileProductsOpen((v) => !v)}
+                  aria-expanded={mobileProductsOpen}
+                  className={`w-full text-left px-4 py-3 rounded-[14px] text-[15px] font-medium min-h-[46px] flex items-center justify-between transition-colors ${
+                    isProductsActive
+                      ? 'bg-[#FAF0ED] text-[#FF6D45] font-semibold'
+                      : 'text-[#0C2318] hover:bg-[#F0FDFE]'
+                  }`}
                 >
-                  <Phone className="w-4 h-4 text-[#FF6D45] shrink-0" />
-                  <span>{phone}</span>
-                </a>
-
-                <a
-                  href={whatsappHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  tabIndex={mobileOpen ? 0 : -1}
-                  onClick={() => setMobileOpen(false)}
-                  className="flex items-center justify-center gap-2 w-full px-4 py-3 rounded-[45px] border border-[#0B4654]/15 bg-[#0B4654] text-white hover:bg-[#15505E] text-xs sm:text-sm font-semibold min-h-[44px] transition-colors touch-manipulation"
-                >
-                  <MessageCircle className="w-4 h-4 text-[#FF6D45] shrink-0" />
-                  <span>WhatsApp Enquiry</span>
-                </a>
+                  <span>Products</span>
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform duration-200 ${
+                      mobileProductsOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {mobileProductsOpen && (
+                  <div className="pl-4 pr-2 py-1 space-y-1 bg-[#F0FDFE]/60 rounded-b-[14px]">
+                    {[
+                      { label: 'All Export Products', path: '/products' },
+                      { label: 'Fresh Fruits', path: '/fruits' },
+                      { label: 'Fresh Vegetables', path: '/vegetables' },
+                    ].map((sub) => (
+                      <button
+                        key={sub.path}
+                        type="button"
+                        onClick={() => handleLink(sub.path)}
+                        className={`w-full text-left px-3.5 py-2.5 rounded-[10px] text-sm font-medium min-h-[44px] flex items-center transition-colors ${
+                          currentPath === sub.path
+                            ? 'text-[#FF6D45] font-semibold bg-white'
+                            : 'text-[#0B4654] hover:bg-white'
+                        }`}
+                      >
+                        {sub.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              <div className="pt-1 text-center text-[11px] text-[#4D6459]">
-                <p className="font-semibold text-[#0B4654]">{locationTitle}</p>
-                <p className="mt-0.5 truncate">{email}</p>
-              </div>
+              {[
+                { label: 'Export Markets', path: '/markets' },
+                { label: 'Quality & Packaging', path: '/quality' },
+                { label: 'Gallery', path: '/gallery' },
+                { label: 'Blog', path: '/blog' },
+                { label: 'Contact', path: '/contact' },
+              ].map((item) => {
+                const isActive =
+                  item.path === '/blog'
+                    ? currentPath.startsWith('/blog')
+                    : currentPath === item.path;
+                return (
+                  <button
+                    key={item.path}
+                    type="button"
+                    onClick={() => handleLink(item.path)}
+                    className={`w-full text-left px-4 py-3 rounded-[14px] text-[15px] font-medium min-h-[46px] flex items-center justify-between transition-colors ${
+                      isActive
+                        ? 'bg-[#FAF0ED] text-[#FF6D45] font-semibold'
+                        : 'text-[#0C2318] hover:bg-[#F0FDFE]'
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          {/* Drawer Actions & Direct Contact Footer */}
+          <div className="p-5 border-t border-[#0C2318]/10 bg-[#F0FDFE]/70 space-y-3">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                onRequestQuote();
+              }}
+              className="dtbtn w-full min-h-[48px] py-3.5 px-6 text-sm font-semibold gap-3 justify-center cursor-pointer"
+            >
+              <span>Get A Quote</span>
+              <span className="w-px h-4 bg-white/60" aria-hidden="true" />
+              <ArrowRight className="w-4 h-4" />
+            </button>
+
+            <a
+              href={waHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setMobileOpen(false)}
+              className="w-full min-h-[46px] py-3 px-5 rounded-[45px] bg-[#0B4654] hover:bg-[#15505E] text-white text-sm font-medium inline-flex items-center justify-center gap-2.5 transition-colors"
+            >
+              <MessageCircle className="w-4 h-4 text-[#FF6D45]" />
+              <span>WhatsApp Export Enquiry</span>
+            </a>
+
+            <div className="pt-2 space-y-1.5 text-xs text-[#4D6459]">
+              <a
+                href={`tel:${phone.replace(/\s+/g, '')}`}
+                className="flex items-center gap-2 font-semibold text-[#0B4654] hover:text-[#FF6D45] py-1 tabular-nums"
+              >
+                <Phone className="w-3.5 h-3.5 text-[#FF6D45] shrink-0" />
+                <span>{phone}</span>
+              </a>
+              <a
+                href={`mailto:${email}`}
+                className="flex items-center gap-2 hover:text-[#0B4654] py-0.5 truncate"
+              >
+                <Mail className="w-3.5 h-3.5 text-[#FF6D45] shrink-0" />
+                <span className="truncate">{email}</span>
+              </a>
+              <p className="flex items-center gap-2 pt-0.5">
+                <MapPin className="w-3.5 h-3.5 text-[#FF6D45] shrink-0" />
+                <span>{locationTitle}</span>
+              </p>
             </div>
-          </nav>
-        </div>
-      </header>
+          </div>
+        </aside>
+      </div>
     </>
   );
 };

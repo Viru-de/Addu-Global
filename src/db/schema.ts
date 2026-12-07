@@ -15,9 +15,22 @@ export const users = pgTable('users', {
   email: text('email').notNull(),
   displayName: text('display_name').default(''),
   role: text('role').notNull().default('viewer'), // 'super_admin' | 'admin' | 'editor' | 'viewer'
+  permissions: jsonb('permissions').$type<string[]>().notNull().default([]),
+  passwordHash: text('password_hash').default(''),
   isActive: boolean('is_active').notNull().default(true),
+  lastLoginAt: timestamp('last_login_at'),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
+});
+
+export const loginActivity = pgTable('login_activity', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+  email: text('email').notNull(),
+  status: text('status').notNull().default('success'),
+  ipAddress: text('ip_address').default(''),
+  userAgent: text('user_agent').default(''),
+  createdAt: timestamp('created_at').defaultNow(),
 });
 
 export const categories = pgTable('categories', {
@@ -51,6 +64,9 @@ export const products = pgTable('products', {
   exportDestinations: jsonb('export_destinations').$type<string[]>().notNull().default([]),
   specifications: jsonb('specifications').$type<Record<string, string>>().notNull().default({}),
   availabilityStatus: text('availability_status').notNull().default('In Season'),
+  availableQuantity: text('available_quantity').notNull().default('20 MT / Week'),
+  unitOfMeasurement: text('unit_of_measurement').notNull().default('MT'),
+  status: text('status').notNull().default('Active'),
   showPrice: boolean('show_price').notNull().default(false),
   priceText: text('price_text').default(''),
   primaryImage: text('primary_image').notNull(),
@@ -67,8 +83,30 @@ export const products = pgTable('products', {
   updatedAt: timestamp('updated_at').defaultNow(),
 });
 
+export const buyers = pgTable('buyers', {
+  id: serial('id').primaryKey(),
+  companyName: text('company_name').notNull(),
+  contactPerson: text('contact_person').notNull(),
+  country: text('country').notNull(),
+  city: text('city').default(''),
+  email: text('email').notNull(),
+  whatsappNumber: text('whatsapp_number').default(''),
+  website: text('website').default(''),
+  businessType: text('business_type').notNull().default('Importer & Wholesaler'),
+  interestedProducts: jsonb('interested_products').$type<string[]>().notNull().default([]),
+  status: text('status').notNull().default('Active'), // 'Active' | 'Prospect' | 'VIP' | 'Inactive'
+  notes: text('notes').default(''),
+  followUpHistory: jsonb('follow_up_history')
+    .$type<Array<{ date: string; note: string; author?: string }>>()
+    .notNull()
+    .default([]),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+});
+
 export const enquiries = pgTable('enquiries', {
   id: serial('id').primaryKey(),
+  enquiryReference: text('enquiry_reference').default(''),
   fullName: text('full_name').notNull(),
   companyName: text('company_name').notNull(),
   email: text('email').notNull(),
@@ -77,6 +115,7 @@ export const enquiries = pgTable('enquiries', {
   productId: integer('product_id'),
   productName: text('product_name').notNull(),
   requiredQuantity: text('required_quantity').notNull(),
+  targetPrice: text('target_price').default(''),
   packagingPreference: text('packaging_preference').notNull(),
   message: text('message').default(''),
   status: text('status').notNull().default('New'), // 'New' | 'Contacted' | 'Quoted' | 'Negotiation' | 'Converted' | 'Closed'
@@ -84,6 +123,53 @@ export const enquiries = pgTable('enquiries', {
   followUpDate: text('follow_up_date').default(''),
   source: text('source').notNull().default('website'), // 'website' | 'product_page' | 'whatsapp_assistant'
   isRead: boolean('is_read').notNull().default(false),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+});
+
+export const contactLeads = pgTable('contact_leads', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  company: text('company').default(''),
+  email: text('email').notNull(),
+  phone: text('phone').default(''),
+  country: text('country').default(''),
+  message: text('message').notNull(),
+  leadSource: text('lead_source').notNull().default('website_contact'),
+  followUpStatus: text('follow_up_status').notNull().default('New'), // 'New' | 'Contacted' | 'Qualified' | 'Closed'
+  internalNotes: text('internal_notes').default(''),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+});
+
+export const exportOrders = pgTable('export_orders', {
+  id: serial('id').primaryKey(),
+  orderReference: text('order_reference').notNull().unique(),
+  buyerId: integer('buyer_id').references(() => buyers.id, { onDelete: 'set null' }),
+  enquiryId: integer('enquiry_id').references(() => enquiries.id, { onDelete: 'set null' }),
+  buyerName: text('buyer_name').notNull(),
+  companyName: text('company_name').notNull(),
+  products: jsonb('products')
+    .$type<Array<{ name: string; quantity: string; unitPrice?: number }>>()
+    .notNull()
+    .default([]),
+  quantity: text('quantity').notNull(),
+  price: integer('price').notNull().default(0), // Stored in minor/whole numeric currency units; numeric text also supported cleanly
+  currency: text('currency').notNull().default('USD'),
+  shippingDetails: jsonb('shipping_details')
+    .$type<{
+      mode?: string;
+      incoterm?: string;
+      portOfLoading?: string;
+      portOfDischarge?: string;
+      containerOrFlight?: string;
+      etd?: string;
+    }>()
+    .notNull()
+    .default({}),
+  paymentStatus: text('payment_status').notNull().default('Pending'), // 'Pending' | 'Advance Paid' | 'LC Issued' | 'Paid'
+  orderStatus: text('order_status').notNull().default('Confirmed'), // 'Confirmed' | 'Packing' | 'Shipped' | 'Delivered' | 'Cancelled'
+  notes: text('notes').default(''),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
 });
@@ -151,6 +237,24 @@ export const galleryItems = pgTable('gallery_items', {
   sortOrder: integer('sort_order').notNull().default(0),
   isPublished: boolean('is_published').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow(),
+});
+
+export const galleryImages = pgTable('gallery_images', {
+  id: serial('id').primaryKey(),
+  title: text('title').notNull(),
+  description: text('description').notNull().default(''),
+  category: text('category').notNull().default('Products'),
+  fileName: text('file_name').notNull(),
+  filePath: text('file_path').notNull(),
+  imageUrl: text('image_url').notNull(),
+  altText: text('alt_text').notNull().default(''),
+  fileSize: integer('file_size').notNull().default(0),
+  mimeType: text('mime_type').notNull(),
+  displayOrder: integer('display_order').notNull().default(0),
+  status: text('status').notNull().default('Draft'), // 'Published' | 'Draft'
+  uploadedBy: integer('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
 });
 
 export const testimonials = pgTable('testimonials', {

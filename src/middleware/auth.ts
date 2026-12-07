@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
-import type { DecodedIdToken } from 'firebase-admin/auth';
-import { adminAuth } from '../lib/firebase-admin.ts';
-import { getOrCreateUser } from '../db/queries.ts';
+import { verifyAuthToken } from '../lib/auth.ts';
+import type { AuthTokenPayload } from '../lib/auth.ts';
+import { findUserById } from '../db/store.ts';
 
 export interface AuthUserRecord {
   id: number;
@@ -9,11 +9,12 @@ export interface AuthUserRecord {
   email: string;
   displayName: string | null;
   role: string;
+  permissions?: string[];
   isActive: boolean;
 }
 
 export interface AuthRequest extends Request {
-  user?: DecodedIdToken;
+  user?: AuthTokenPayload;
   userRecord?: AuthUserRecord;
 }
 
@@ -29,22 +30,33 @@ export const requireAuth = async (
 
   const token = authHeader.split('Bearer ')[1];
   try {
-    const decodedToken = await adminAuth.verifyIdToken(token);
-    req.user = decodedToken;
+    const payload = verifyAuthToken(token);
+    if (!payload) {
+      return res.status(401).json({ error: 'Unauthorized: Invalid or expired session token' });
+    }
 
-    const email = decodedToken.email || '';
-    const displayName =
-      typeof decodedToken.name === 'string' ? decodedToken.name : '';
-
-    const userRecord = await getOrCreateUser(decodedToken.uid, email, displayName);
+    const userRecord = await findUserById(payload.userId);
+    if (!userRecord) {
+      return res.status(401).json({ error: 'Unauthorized: Account no longer exists' });
+    }
     if (!userRecord.isActive) {
       return res.status(403).json({ error: 'Access suspended for this user account' });
     }
-    req.userRecord = userRecord;
+
+    req.user = payload;
+    req.userRecord = {
+      id: userRecord.id,
+      uid: userRecord.uid,
+      email: userRecord.email,
+      displayName: userRecord.displayName || '',
+      role: userRecord.role,
+      permissions: Array.isArray(userRecord.permissions) ? userRecord.permissions : [],
+      isActive: userRecord.isActive,
+    };
     next();
   } catch (error) {
     console.error('Auth verification error:', error);
-    return res.status(401).json({ error: 'Unauthorized: Invalid or expired token' });
+    return res.status(401).json({ error: 'Unauthorized: Authentication check failed' });
   }
 };
 

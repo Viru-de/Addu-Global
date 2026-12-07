@@ -19,15 +19,12 @@
 
   html,
   body {
-    overflow-x: clip;
-    max-width: 100%;
-  }
-
-  html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
     color: #0C2318;
     background-color: #0B4654;
+    overflow-x: clip;
+    max-width: 100%;
   }
 
   h1, h2, h3, h4, h5, h6 {
@@ -43,41 +40,43 @@
   text-wrap: balance;
 }
 
-/* Loginet Demo 06 Lite Coral Pill CTA Button (.dtbtn) */
-.dtbtn {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-display);
-  background-color: #FF6D45;
-  color: #ffffff;
-  border-radius: 45px;
-  overflow: hidden;
-  transition: all 300ms ease;
-}
+@layer components {
+  /* Loginet Demo 06 Lite Coral Pill CTA Button (.dtbtn) */
+  .dtbtn {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    background-color: #FF6D45;
+    color: #ffffff;
+    border-radius: 45px;
+    overflow: hidden;
+    transition: all 300ms ease;
+  }
 
-.dtbtn::after {
-  position: absolute;
-  content: "";
-  width: 0%;
-  height: 100%;
-  left: 50%;
-  top: 0;
-  background-color: #0C2318;
-  z-index: -1;
-  border-radius: 45px;
-  transition: all 300ms ease;
-}
+  .dtbtn::after {
+    position: absolute;
+    content: "";
+    width: 0%;
+    height: 100%;
+    left: 50%;
+    top: 0;
+    background-color: #0C2318;
+    z-index: -1;
+    border-radius: 45px;
+    transition: all 300ms ease;
+  }
 
-.dtbtn:hover::after {
-  width: 100%;
-  left: 0;
-}
+  .dtbtn:hover::after {
+    width: 100%;
+    left: 0;
+  }
 
-.dtbtn:hover {
-  color: #ffffff;
+  .dtbtn:hover {
+    color: #ffffff;
+  }
 }
 
 @keyframes marquee-scroll {

@@ -26,6 +26,9 @@ export interface Product {
   exportDestinations: string[];
   specifications: Record<string, string>;
   availabilityStatus: string;
+  availableQuantity?: string;
+  unitOfMeasurement?: string;
+  status?: string;
   showPrice: boolean;
   priceText: string | null;
   primaryImage: string;
@@ -73,6 +76,24 @@ export interface GalleryItem {
   createdAt: string;
 }
 
+export interface GalleryImage {
+  id: number;
+  title: string;
+  description: string;
+  category: string;
+  fileName?: string;
+  filePath?: string;
+  imageUrl: string;
+  altText: string;
+  fileSize?: number;
+  mimeType?: string;
+  displayOrder: number;
+  status: 'Published' | 'Draft' | string;
+  uploadedBy?: number | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface Testimonial {
   id: number;
   clientName: string;
@@ -87,6 +108,7 @@ export interface Testimonial {
 
 export interface Enquiry {
   id: number;
+  enquiryReference?: string;
   fullName: string;
   companyName: string;
   email: string;
@@ -95,6 +117,7 @@ export interface Enquiry {
   productId: number | null;
   productName: string;
   requiredQuantity: string;
+  targetPrice?: string | null;
   packagingPreference: string;
   message: string | null;
   status: 'New' | 'Contacted' | 'Quoted' | 'Negotiation' | 'Converted' | 'Closed';
@@ -104,6 +127,73 @@ export interface Enquiry {
   isRead: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface Buyer {
+  id: number;
+  companyName: string;
+  contactPerson: string;
+  country: string;
+  city: string | null;
+  email: string;
+  whatsappNumber: string | null;
+  website: string | null;
+  businessType: string;
+  interestedProducts: string[];
+  status: 'Active' | 'Prospect' | 'VIP' | 'Inactive' | string;
+  notes: string | null;
+  followUpHistory: Array<{ date: string; note: string; author?: string }>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ContactLead {
+  id: number;
+  name: string;
+  company: string | null;
+  email: string;
+  phone: string | null;
+  country: string | null;
+  message: string;
+  leadSource: string;
+  followUpStatus: 'New' | 'Contacted' | 'Qualified' | 'Closed' | string;
+  internalNotes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExportOrder {
+  id: number;
+  orderReference: string;
+  buyerId: number | null;
+  enquiryId: number | null;
+  buyerName: string;
+  companyName: string;
+  products: Array<{ name: string; quantity: string; unitPrice?: number }>;
+  quantity: string;
+  price: number;
+  currency: string;
+  shippingDetails: {
+    mode?: string;
+    incoterm?: string;
+    portOfLoading?: string;
+    portOfDischarge?: string;
+    containerOrFlight?: string;
+    etd?: string;
+  };
+  paymentStatus: 'Pending' | 'Advance Paid' | 'LC Issued' | 'Paid' | string;
+  orderStatus: 'Confirmed' | 'Packing' | 'Shipped' | 'Delivered' | 'Cancelled' | string;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LoginActivity {
+  id: number;
+  email: string;
+  status: string;
+  ipAddress: string | null;
+  createdAt: string;
 }
 
 export interface ResearchLog {
@@ -140,6 +230,7 @@ export interface AdminUser {
   displayName: string | null;
   role: 'super_admin' | 'admin' | 'editor' | 'viewer';
   isActive: boolean;
+  lastLoginAt?: string | null;
   createdAt: string;
 }
 

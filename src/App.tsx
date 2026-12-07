@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { auth } from './lib/firebase.ts';
 import {
   BlogPost,
   Category,
+  GalleryImage,
   GalleryItem,
   HeroBanner,
   Product,
@@ -22,13 +21,14 @@ export default function App() {
   const [products, setProducts] = useState<Product[]>([]);
   const [blogs, setBlogs] = useState<BlogPost[]>([]);
   const [gallery, setGallery] = useState<GalleryItem[]>([]);
+  const [galleryImages, setGalleryImages] = useState<GalleryImage[]>([]);
   const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
   const [banners, setBanners] = useState<HeroBanner[]>([]);
   const [settings, setSettings] = useState<SiteSettingsMap>({});
   const [siteLoading, setSiteLoading] = useState(true);
   const [siteError, setSiteError] = useState<string | null>(null);
 
-  // Firebase ID Token strictly kept in React memory (never localStorage)
+  // Admin Bearer token strictly kept in React memory (never localStorage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [mapsQuotaReached, setMapsQuotaReached] = useState(false);
 
@@ -56,19 +56,6 @@ export default function App() {
     return () => window.removeEventListener('gmp-quota-exceeded', handler);
   }, []);
 
-  // Restore Firebase auth session in memory
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      if (user) {
-        const token = await user.getIdToken();
-        setAdminToken(token);
-      } else {
-        setAdminToken(null);
-      }
-    });
-    return () => unsub();
-  }, []);
-
   const loadPublicSite = useCallback(async () => {
     setSiteError(null);
     try {
@@ -79,6 +66,7 @@ export default function App() {
       setProducts(data.products || []);
       setBlogs(data.blogs || []);
       setGallery(data.gallery || []);
+      setGalleryImages(data.galleryImages || []);
       setTestimonials(data.testimonials || []);
       setBanners(data.banners || []);
       setSettings(data.settings || {});
@@ -94,7 +82,11 @@ export default function App() {
   }, [loadPublicSite]);
 
   const handleLogout = async () => {
-    await signOut(auth);
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore network errors on logout
+    }
     setAdminToken(null);
     navigate('/admin/login');
   };
@@ -214,6 +206,7 @@ export default function App() {
         products={products}
         blogs={blogs}
         gallery={gallery}
+        galleryImages={galleryImages}
         testimonials={testimonials}
         banners={banners}
         settings={settings}

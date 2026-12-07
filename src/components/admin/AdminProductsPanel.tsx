@@ -92,6 +92,9 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({
         'Storage Temperature': '8°C – 12°C',
       },
       availabilityStatus: 'In Season',
+      availableQuantity: '20 MT / Week',
+      unitOfMeasurement: 'MT',
+      status: 'Active',
       showPrice: false,
       priceText: '',
       primaryImage: 'botanical:apple',
@@ -806,6 +809,60 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({
                   <option value="Year-Round">Year-Round</option>
                   <option value="Seasonal Pre-Order">Seasonal Pre-Order</option>
                   <option value="Limited Availability">Limited Availability</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1">Available Quantity</label>
+                <input
+                  type="text"
+                  value={editingProduct.availableQuantity || '20 MT / Week'}
+                  onChange={(e) =>
+                    setEditingProduct({
+                      ...editingProduct,
+                      availableQuantity: e.target.value,
+                    })
+                  }
+                  placeholder="e.g. 25 MT / Week"
+                  className="w-full px-3 py-2 text-sm border border-[#153D2C]/20 rounded-md"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Unit of Measurement</label>
+                <select
+                  value={editingProduct.unitOfMeasurement || 'MT'}
+                  onChange={(e) =>
+                    setEditingProduct({
+                      ...editingProduct,
+                      unitOfMeasurement: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-[#153D2C]/20 rounded-md bg-white"
+                >
+                  <option value="MT">Metric Ton (MT)</option>
+                  <option value="kg">Kilogram (kg)</option>
+                  <option value="Cartons">Export Cartons</option>
+                  <option value="Containers">Reefer Containers</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Catalogue Status</label>
+                <select
+                  value={editingProduct.status || 'Active'}
+                  onChange={(e) =>
+                    setEditingProduct({
+                      ...editingProduct,
+                      status: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-[#153D2C]/20 rounded-md bg-white"
+                >
+                  <option value="Active">Active</option>
+                  <option value="Seasonal">Seasonal</option>
+                  <option value="Draft">Draft</option>
+                  <option value="Archived">Archived</option>
                 </select>
               </div>
             </div>

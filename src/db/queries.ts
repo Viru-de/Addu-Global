@@ -5,6 +5,7 @@ import {
   blogs,
   categories,
   enquiries,
+  galleryImages,
   galleryItems,
   heroBanners,
   mediaAssets,
@@ -440,6 +441,7 @@ export async function getPublicSiteData() {
         settings: memoryStore.settings,
         blogs: pubBlogs,
         gallery: pubGallery,
+        galleryImages: [],
         testimonials: verifiedTestimonials,
         banners: activeBanners,
       };
@@ -450,6 +452,7 @@ export async function getPublicSiteData() {
       settingsRows,
       pubBlogs,
       pubGallery,
+      pubGalleryImages,
       pubTestimonials,
       allBanners,
     ] = await Promise.all([
@@ -474,6 +477,21 @@ export async function getPublicSiteData() {
         .from(galleryItems)
         .where(eq(galleryItems.isPublished, true))
         .orderBy(asc(galleryItems.sortOrder), asc(galleryItems.id)),
+      db
+        .select({
+          id: galleryImages.id,
+          title: galleryImages.title,
+          description: galleryImages.description,
+          category: galleryImages.category,
+          imageUrl: galleryImages.imageUrl,
+          altText: galleryImages.altText,
+          displayOrder: galleryImages.displayOrder,
+          status: galleryImages.status,
+          createdAt: galleryImages.createdAt,
+        })
+        .from(galleryImages)
+        .where(eq(galleryImages.status, 'Published'))
+        .orderBy(asc(galleryImages.displayOrder), desc(galleryImages.id)),
       db
         .select()
         .from(testimonials)
@@ -504,6 +522,7 @@ export async function getPublicSiteData() {
       settings,
       blogs: pubBlogs,
       gallery: pubGallery,
+      galleryImages: pubGalleryImages,
       testimonials: verifiedTestimonials,
       banners: activeBanners,
     };

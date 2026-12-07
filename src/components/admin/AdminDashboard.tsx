@@ -19,15 +19,20 @@ import {
   Search,
   Settings,
   Shield,
+  ShoppingBag,
   Sliders,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
 import {
   AdminUser,
   BlogPost,
+  Buyer,
   Category,
+  ContactLead,
   Enquiry,
+  ExportOrder,
   GalleryItem,
   HeroBanner,
   MediaAsset,
@@ -42,6 +47,10 @@ import { AdminResearchPanel } from './AdminResearchPanel.tsx';
 import { AdminContentPanel, ContentSectionMode } from './AdminContentPanel.tsx';
 import { AdminBlogsGalleryPanel } from './AdminBlogsGalleryPanel.tsx';
 import { AdminBannerPanel } from './AdminBannerPanel.tsx';
+import { AdminBuyersPanel } from './AdminBuyersPanel.tsx';
+import { AdminGalleryPanel } from './AdminGalleryPanel.tsx';
+import { AdminOrdersPanel } from './AdminOrdersPanel.tsx';
+import { AdminLeadsPanel } from './AdminLeadsPanel.tsx';
 
 type AdminTab =
   | 'overview'
@@ -56,6 +65,9 @@ type AdminTab =
   | 'quality'
   | 'gallery'
   | 'enquiries'
+  | 'buyers'
+  | 'orders'
+  | 'leads'
   | 'customers'
   | 'blogs'
   | 'seo'
@@ -93,14 +105,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [banners, setBanners] = useState<HeroBanner[]>([]);
   const [newsletterCount, setNewsletterCount] = useState<number>(0);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
+  const [buyers, setBuyers] = useState<Buyer[]>([]);
+  const [orders, setOrders] = useState<ExportOrder[]>([]);
+  const [leads, setLeads] = useState<ContactLead[]>([]);
   const [settings, setSettings] = useState<SiteSettingsMap>({});
   const [researchLogs, setResearchLogs] = useState<ResearchLog[]>([]);
   const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
 
-  // Users & Permissions invite form
+  // Users & Permissions form
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteName, setInviteName] = useState('');
+  const [invitePassword, setInvitePassword] = useState('');
   const [inviteRole, setInviteRole] = useState<'admin' | 'editor' | 'viewer'>('editor');
 
   const authFetch = useCallback(
@@ -139,6 +155,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setBanners(bootData.banners || []);
       setNewsletterCount((bootData.newsletterSubscribers || []).length);
       setEnquiries(bootData.enquiries || []);
+      setBuyers(bootData.buyers || []);
+      setOrders(bootData.orders || []);
+      setLeads(bootData.leads || []);
       setSettings(bootData.settings || {});
       setResearchLogs(bootData.researchLogs || []);
       setMediaAssets(bootData.mediaAssets || []);
@@ -157,7 +176,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const unreadCount = overview?.stats?.unreadEnquiries ?? 0;
 
-  // All 20 requested Admin Sidebar Sections
+  // All Admin Sidebar Sections including CRM & Export Orders
   const navItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: 'website-content', label: 'Website Content', icon: <FileText className="w-4 h-4" /> },
@@ -169,9 +188,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     { id: 'markets', label: 'Export Markets', icon: <Globe className="w-4 h-4" /> },
     { id: 'about', label: 'About Us', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'quality', label: 'Quality & Packaging', icon: <Shield className="w-4 h-4" /> },
-    { id: 'gallery', label: 'Export Gallery', icon: <Camera className="w-4 h-4" /> },
+    { id: 'gallery', label: 'Image Gallery', icon: <Camera className="w-4 h-4" /> },
     { id: 'enquiries', label: 'Enquiries', icon: <Bell className="w-4 h-4" />, badge: unreadCount },
-    { id: 'customers', label: 'Customers', icon: <Users className="w-4 h-4" /> },
+    { id: 'buyers', label: 'Importers & Buyers', icon: <Users className="w-4 h-4" />, badge: buyers.length },
+    { id: 'orders', label: 'Export Orders', icon: <ShoppingBag className="w-4 h-4" />, badge: orders.length },
+    { id: 'leads', label: 'Contact Leads', icon: <UserPlus className="w-4 h-4" />, badge: leads.length },
     { id: 'blogs', label: 'Blogs', icon: <BookOpen className="w-4 h-4" /> },
     { id: 'seo', label: 'SEO Management', icon: <Search className="w-4 h-4" /> },
     { id: 'research', label: 'Google AI Research', icon: <Globe className="w-4 h-4" /> },
@@ -189,12 +210,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       body: JSON.stringify({
         email: inviteEmail,
         displayName: inviteName,
+        password: invitePassword,
         role: inviteRole,
       }),
     });
     if (res.ok) {
       setInviteEmail('');
       setInviteName('');
+      setInvitePassword('');
       await loadAll();
     }
   };
@@ -349,21 +372,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         sub: `${overview.stats.activeProducts} Published Live`,
                       },
                       {
-                        label: 'Categories',
-                        value:
-                          overview.stats.fruitCategories +
-                          overview.stats.vegetableCategories,
-                        sub: `${overview.stats.fruitCategories} Fruit · ${overview.stats.vegetableCategories} Vegetable`,
+                        label: 'Registered Buyers',
+                        value: overview.stats.totalBuyers ?? buyers.length,
+                        sub: `${overview.stats.totalLeads ?? leads.length} Contact Leads`,
                       },
                       {
-                        label: 'Total Export Enquiries',
+                        label: 'Export Enquiries',
                         value: overview.stats.totalEnquiries,
-                        sub: `${overview.stats.newEnquiries} New Leads`,
+                        sub: `${overview.stats.newEnquiries} New Enquiries`,
                       },
                       {
-                        label: 'Blogs & Subscribers',
-                        value: blogs.length,
-                        sub: `${newsletterCount} Newsletter Signups`,
+                        label: 'Export Orders',
+                        value: overview.stats.totalOrders ?? orders.length,
+                        sub: `$${Number(overview.stats.totalOrderValue || 0).toLocaleString()} Total Value`,
                       },
                     ].map((kpi) => (
                       <div
@@ -533,10 +554,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 />
               )}
 
-              {/* BLOGS & EXPORT GALLERY */}
-              {(activeTab === 'blogs' || activeTab === 'gallery') && (
+              {/* BLOGS */}
+              {activeTab === 'blogs' && (
                 <AdminBlogsGalleryPanel
-                  mode={activeTab}
+                  mode="blogs"
                   blogs={blogs}
                   gallery={gallery}
                   authFetch={authFetch}
@@ -545,11 +566,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 />
               )}
 
-              {/* ENQUIRIES & CUSTOMERS */}
+              {/* IMAGE GALLERY (HOSTINGER UPLOAD & MANAGEMENT) */}
+              {activeTab === 'gallery' && (
+                <AdminGalleryPanel
+                  authToken={idToken}
+                  authFetch={authFetch}
+                  onRefreshPublic={onDataUpdated}
+                />
+              )}
+
+              {/* ENQUIRIES & CRM PANELS */}
               {(activeTab === 'enquiries' || activeTab === 'customers') && (
                 <AdminEnquiriesPanel
                   mode={activeTab}
                   enquiries={enquiries}
+                  authFetch={authFetch}
+                  onRefresh={loadAll}
+                />
+              )}
+
+              {activeTab === 'buyers' && (
+                <AdminBuyersPanel
+                  buyers={buyers}
+                  authFetch={authFetch}
+                  onRefresh={loadAll}
+                />
+              )}
+
+              {activeTab === 'orders' && (
+                <AdminOrdersPanel
+                  orders={orders}
+                  buyers={buyers}
+                  authFetch={authFetch}
+                  onRefresh={loadAll}
+                />
+              )}
+
+              {activeTab === 'leads' && (
+                <AdminLeadsPanel
+                  leads={leads}
                   authFetch={authFetch}
                   onRefresh={loadAll}
                 />
@@ -614,8 +669,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onSubmit={handleAddUser}
                     className="bg-white border border-[#153D2C]/12 rounded-sm p-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-end"
                   >
-                    <div className="md:col-span-4">
-                      <label className="block text-xs font-semibold mb-1">Google Email *</label>
+                    <div className="md:col-span-3">
+                      <label className="block text-xs font-semibold mb-1">Admin Email *</label>
                       <input
                         type="email"
                         required
@@ -625,7 +680,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         className="w-full px-3 py-2 text-sm border border-[#153D2C]/20 rounded-sm"
                       />
                     </div>
-                    <div className="md:col-span-3">
+                    <div className="md:col-span-2">
                       <label className="block text-xs font-semibold mb-1">Display Name</label>
                       <input
                         type="text"
@@ -636,6 +691,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       />
                     </div>
                     <div className="md:col-span-3">
+                      <label className="block text-xs font-semibold mb-1">Password (min 8 chars)</label>
+                      <input
+                        type="password"
+                        minLength={8}
+                        value={invitePassword}
+                        onChange={(e) => setInvitePassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full px-3 py-2 text-sm border border-[#153D2C]/20 rounded-sm"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
                       <label className="block text-xs font-semibold mb-1">Role</label>
                       <select
                         value={inviteRole}
@@ -654,7 +720,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         type="submit"
                         className="w-full py-2 px-4 bg-[#153D2C] text-white text-xs font-semibold uppercase tracking-wider rounded-sm hover:bg-[#34764A]"
                       >
-                        Authorize User
+                        Create User
                       </button>
                     </div>
                   </form>
