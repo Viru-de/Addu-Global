@@ -22,12 +22,15 @@ import {
 } from './schema.ts';
 import {
   ensureDatabaseSeeded,
+  getAdminOverview,
+  getAllAdminData,
   getBlogBySlug,
   getProductBySlug,
   getPublicSiteData,
   shouldUseMemoryStore,
 } from './queries.ts';
-import { checkMysqlHealth, shouldUseMysql } from './mysql.ts';
+import { checkMysqlHealth, extractDatabaseError, shouldUseMysql } from './mysql.ts';
+import { memoryStore } from './memoryStore.ts';
 import {
   mysqlConvertEnquiryToOrder,
   mysqlCreateBuyer,
@@ -36,6 +39,7 @@ import {
   mysqlCreateLead,
   mysqlCreateOrder,
   mysqlCreateProduct,
+  mysqlCreateUser,
   mysqlDeleteBuyer,
   mysqlDeleteGalleryImage,
   mysqlDeleteLead,
@@ -66,6 +70,7 @@ import {
   mysqlUpdateLead,
   mysqlUpdateOrder,
   mysqlUpdateProduct,
+  mysqlUpdateUser,
   mysqlUpsertSetting,
 } from './mysqlQueries.ts';
 
@@ -90,8 +95,158 @@ export async function checkDatabaseHealth(): Promise<{ ok: boolean; driver: 'mys
   return { ok: true, driver: 'postgres' };
 }
 
+let postgresAuthSchemaVerified = false;
+
+export async function ensurePostgresAuthSchemaReady(): Promise<void> {
+  if (postgresAuthSchemaVerified || shouldUseMemoryStore()) return;
+  try {
+    const colResult = await db.execute(sql`
+      SELECT table_name, column_name
+      FROM information_schema.columns
+      WHERE table_schema = current_schema()
+        AND table_name IN ('users', 'login_activity', 'gallery_images')
+    `);
+    const rows = Array.isArray((colResult as any)?.rows)
+      ? ((colResult as any).rows as Array<{ table_name: string; column_name: string }>)
+      : [];
+
+    const colsByTable = new Map<string, Set<string>>();
+    for (const r of rows) {
+      const t = String(r.table_name).toLowerCase();
+      if (!colsByTable.has(t)) colsByTable.set(t, new Set());
+      colsByTable.get(t)!.add(String(r.column_name).toLowerCase());
+    }
+
+    const userCols = colsByTable.get('users');
+    const requiredUserCols = [
+      'id',
+      'uid',
+      'email',
+      'display_name',
+      'role',
+      'permissions',
+      'password_hash',
+      'is_active',
+      'last_login_at',
+      'created_at',
+      'updated_at',
+    ];
+    const missingUserCols = userCols
+      ? requiredUserCols.filter((c) => !userCols.has(c))
+      : requiredUserCols;
+
+    const hasLoginActivity = colsByTable.has('login_activity');
+    const hasGalleryImages = colsByTable.has('gallery_images');
+
+    if (missingUserCols.length === 0 && hasLoginActivity && hasGalleryImages) {
+      postgresAuthSchemaVerified = true;
+      return;
+    }
+
+    try {
+      if (!userCols) {
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS users (
+            id SERIAL PRIMARY KEY,
+            uid TEXT NOT NULL UNIQUE,
+            email TEXT NOT NULL,
+            display_name TEXT DEFAULT '',
+            role TEXT NOT NULL DEFAULT 'viewer',
+            permissions JSONB NOT NULL DEFAULT '[]'::jsonb,
+            password_hash TEXT DEFAULT '',
+            is_active BOOLEAN NOT NULL DEFAULT true,
+            last_login_at TIMESTAMP NULL,
+            created_at TIMESTAMP DEFAULT NOW(),
+            updated_at TIMESTAMP DEFAULT NOW()
+          )
+        `);
+      } else if (missingUserCols.length > 0) {
+        if (!userCols.has('display_name')) {
+          await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT DEFAULT ''`);
+        }
+        if (!userCols.has('role')) {
+          await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'viewer'`);
+        }
+        if (!userCols.has('permissions')) {
+          await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions JSONB NOT NULL DEFAULT '[]'::jsonb`);
+        }
+        if (!userCols.has('password_hash')) {
+          await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT DEFAULT ''`);
+        }
+        if (!userCols.has('is_active')) {
+          await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true`);
+        }
+        if (!userCols.has('last_login_at')) {
+          await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMP NULL`);
+        }
+        if (!userCols.has('created_at')) {
+          await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT NOW()`);
+        }
+        if (!userCols.has('updated_at')) {
+          await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW()`);
+        }
+      }
+
+      if (!hasLoginActivity) {
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS login_activity (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            email TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'success',
+            ip_address TEXT DEFAULT '',
+            user_agent TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT NOW()
+          )
+        `);
+      }
+
+      if (!hasGalleryImages) {
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS gallery_images (
+            id SERIAL PRIMARY KEY,
+            title TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL DEFAULT 'Products',
+            file_name TEXT NOT NULL,
+            file_path TEXT NOT NULL,
+            image_url TEXT NOT NULL,
+            alt_text TEXT NOT NULL DEFAULT '',
+            file_size INTEGER NOT NULL DEFAULT 0,
+            mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
+            display_order INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'Draft',
+            uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            created_at TIMESTAMP DEFAULT NOW(),
+            updated_at TIMESTAMP DEFAULT NOW()
+          )
+        `);
+      }
+      postgresAuthSchemaVerified = true;
+    } catch (ddlErr) {
+      const ddlDetails = extractDatabaseError(ddlErr);
+      const coreUserReady =
+        userCols &&
+        ['id', 'uid', 'email', 'role', 'permissions', 'password_hash', 'is_active'].every((c) =>
+          userCols.has(c)
+        );
+      if (coreUserReady && ddlDetails.code === '42501') {
+        console.warn('[DB] DDL skipped due to schema privileges; core users table is ready.');
+        postgresAuthSchemaVerified = true;
+        return;
+      }
+      throw ddlErr;
+    }
+  } catch (err) {
+    const details = extractDatabaseError(err);
+    console.error('[DB] PostgreSQL auth schema verification error:', details);
+    throw err;
+  }
+}
+
 export async function ensureSeeded(): Promise<void> {
   if (await shouldUseMysql()) return mysqlEnsureSeeded();
+  await ensurePostgresAuthSchemaReady();
   return ensureDatabaseSeeded();
 }
 
@@ -116,7 +271,12 @@ export async function fetchBlogBySlug(slug: string, includeUnpublished = false) 
 
 export async function hasConfiguredAdmin(): Promise<boolean> {
   if (await shouldUseMysql()) return mysqlHasConfiguredAdmin();
-  if (shouldUseMemoryStore()) return false;
+  if (shouldUseMemoryStore()) {
+    return memoryStore.users.some(
+      (u) => u.isActive && Boolean(u.passwordHash && u.passwordHash.trim() !== '')
+    );
+  }
+  await ensurePostgresAuthSchemaReady();
   const rows = await db
     .select({ id: users.id, passwordHash: users.passwordHash, isActive: users.isActive })
     .from(users);
@@ -127,7 +287,43 @@ export async function setupInitialAdmin(email: string, displayName: string, pass
   if (await shouldUseMysql()) return mysqlSetupInitialAdmin(email, displayName, passwordHash);
 
   const cleanEmail = email.trim().toLowerCase();
-  const existing = await db.select().from(users).where(eq(users.email, cleanEmail)).limit(1);
+  if (shouldUseMemoryStore()) {
+    memoryStore.ensureSeeded();
+    const existingMem = memoryStore.users.find((u) => u.email.toLowerCase() === cleanEmail);
+    const now = new Date();
+    if (existingMem) {
+      existingMem.displayName = displayName || existingMem.displayName || 'Administrator';
+      existingMem.role = 'super_admin';
+      existingMem.permissions = ['*'];
+      existingMem.passwordHash = passwordHash;
+      existingMem.isActive = true;
+      existingMem.lastLoginAt = now;
+      existingMem.updatedAt = now;
+      return existingMem;
+    }
+    const created = {
+      id: memoryStore.nextId('users'),
+      uid: `admin-${crypto.randomUUID()}`,
+      email: cleanEmail,
+      displayName: displayName || 'Super Admin',
+      role: 'super_admin',
+      permissions: ['*'],
+      passwordHash,
+      isActive: true,
+      lastLoginAt: now,
+      createdAt: now,
+      updatedAt: now,
+    };
+    memoryStore.users.push(created);
+    return created;
+  }
+
+  await ensurePostgresAuthSchemaReady();
+  const existing = await db
+    .select()
+    .from(users)
+    .where(ilike(users.email, cleanEmail))
+    .limit(1);
   if (existing.length > 0) {
     const updated = await db
       .update(users)
@@ -162,23 +358,139 @@ export async function setupInitialAdmin(email: string, displayName: string, pass
 }
 
 export async function findUserByEmail(email: string) {
-  if (await shouldUseMysql()) return mysqlGetUserByEmail(email);
+  const cleanEmail = email.trim().toLowerCase();
+  if (await shouldUseMysql()) return mysqlGetUserByEmail(cleanEmail);
+  if (shouldUseMemoryStore()) {
+    return memoryStore.users.find((u) => u.email.toLowerCase() === cleanEmail) || null;
+  }
+  await ensurePostgresAuthSchemaReady();
   const rows = await db
     .select()
     .from(users)
-    .where(eq(users.email, email.trim().toLowerCase()))
+    .where(ilike(users.email, cleanEmail))
     .limit(1);
   return rows[0] || null;
 }
 
 export async function findUserById(id: number) {
   if (await shouldUseMysql()) return mysqlGetUserById(id);
+  if (shouldUseMemoryStore()) {
+    return memoryStore.users.find((u) => u.id === id) || null;
+  }
+  await ensurePostgresAuthSchemaReady();
   const rows = await db.select().from(users).where(eq(users.id, id)).limit(1);
   return rows[0] || null;
 }
 
+export async function createUserRecord(input: {
+  email: string;
+  displayName: string;
+  role: string;
+  permissions: string[];
+  passwordHash: string;
+}) {
+  if (await shouldUseMysql()) return mysqlCreateUser(input);
+  const cleanEmail = input.email.trim().toLowerCase();
+  if (shouldUseMemoryStore()) {
+    const now = new Date();
+    const created = {
+      id: memoryStore.nextId('users'),
+      uid: `user-${crypto.randomUUID()}`,
+      email: cleanEmail,
+      displayName: input.displayName,
+      role: input.role,
+      permissions: input.permissions,
+      passwordHash: input.passwordHash,
+      isActive: true,
+      lastLoginAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    memoryStore.users.push(created);
+    return created;
+  }
+  await ensurePostgresAuthSchemaReady();
+  const inserted = await db
+    .insert(users)
+    .values({
+      uid: `user-${crypto.randomUUID()}`,
+      email: cleanEmail,
+      displayName: input.displayName,
+      role: input.role,
+      permissions: input.permissions,
+      passwordHash: input.passwordHash,
+      isActive: true,
+    })
+    .returning({
+      id: users.id,
+      uid: users.uid,
+      email: users.email,
+      displayName: users.displayName,
+      role: users.role,
+      permissions: users.permissions,
+      isActive: users.isActive,
+      createdAt: users.createdAt,
+    });
+  return inserted[0];
+}
+
+export async function updateUserRecord(
+  id: number,
+  input: Partial<{
+    role: string;
+    isActive: boolean;
+    displayName: string;
+    passwordHash: string;
+    permissions: string[];
+  }>
+) {
+  if (await shouldUseMysql()) return mysqlUpdateUser(id, input);
+  if (shouldUseMemoryStore()) {
+    const user = memoryStore.users.find((u) => u.id === id);
+    if (!user) return null;
+    if (input.role !== undefined) user.role = input.role;
+    if (input.isActive !== undefined) user.isActive = input.isActive;
+    if (input.displayName !== undefined) user.displayName = input.displayName;
+    if (input.passwordHash !== undefined) user.passwordHash = input.passwordHash;
+    if (input.permissions !== undefined) user.permissions = input.permissions;
+    user.updatedAt = new Date();
+    return user;
+  }
+  await ensurePostgresAuthSchemaReady();
+  const updated = await db
+    .update(users)
+    .set({
+      ...(input.role !== undefined ? { role: input.role } : {}),
+      ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+      ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
+      ...(input.passwordHash !== undefined ? { passwordHash: input.passwordHash } : {}),
+      ...(input.permissions !== undefined ? { permissions: input.permissions } : {}),
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, id))
+    .returning({
+      id: users.id,
+      uid: users.uid,
+      email: users.email,
+      displayName: users.displayName,
+      role: users.role,
+      permissions: users.permissions,
+      isActive: users.isActive,
+      createdAt: users.createdAt,
+    });
+  return updated[0] || null;
+}
+
 export async function touchLastLogin(userId: number) {
   if (await shouldUseMysql()) return mysqlUpdateLastLogin(userId);
+  if (shouldUseMemoryStore()) {
+    const u = memoryStore.users.find((x) => x.id === userId);
+    if (u) {
+      u.lastLoginAt = new Date();
+      u.updatedAt = new Date();
+    }
+    return;
+  }
   await db
     .update(users)
     .set({ lastLoginAt: new Date(), updatedAt: new Date() })
@@ -193,6 +505,18 @@ export async function logLoginAttempt(input: {
   userAgent?: string;
 }) {
   if (await shouldUseMysql()) return mysqlRecordLoginActivity(input);
+  if (shouldUseMemoryStore()) {
+    memoryStore.loginActivity.unshift({
+      id: memoryStore.nextId('loginActivity'),
+      userId: input.userId ?? null,
+      email: input.email.toLowerCase(),
+      status: input.status,
+      ipAddress: (input.ipAddress || '').slice(0, 64),
+      userAgent: (input.userAgent || '').slice(0, 255),
+      createdAt: new Date(),
+    });
+    return;
+  }
   await db.insert(loginActivity).values({
     userId: input.userId ?? null,
     email: input.email.toLowerCase(),
@@ -208,6 +532,20 @@ export async function logLoginAttempt(input: {
 
 export async function fetchDashboardOverview() {
   if (await shouldUseMysql()) return mysqlGetDashboardOverview();
+  if (shouldUseMemoryStore()) {
+    const overview = await getAdminOverview();
+    return {
+      ...overview,
+      stats: {
+        ...overview.stats,
+        totalBuyers: 0,
+        totalOrders: 0,
+        totalOrderValue: 0,
+        totalLeads: 0,
+      },
+      recentLogins: memoryStore.loginActivity.slice(0, 10),
+    };
+  }
   await ensureDatabaseSeeded();
   const [
     allProducts,
@@ -283,6 +621,28 @@ export async function fetchDashboardOverview() {
 
 export async function fetchAllAdminData() {
   if (await shouldUseMysql()) return mysqlGetAllAdminData();
+  if (shouldUseMemoryStore()) {
+    const data = await getAllAdminData();
+    return {
+      ...data,
+      users: data.users.map((u: any) => ({
+        id: u.id,
+        uid: u.uid,
+        email: u.email,
+        displayName: u.displayName,
+        role: u.role,
+        permissions: Array.isArray(u.permissions) ? u.permissions : [],
+        isActive: u.isActive,
+        lastLoginAt: u.lastLoginAt ?? null,
+        createdAt: u.createdAt,
+        updatedAt: u.updatedAt,
+      })),
+      galleryImages: [],
+      buyers: [],
+      orders: [],
+      leads: [],
+    };
+  }
   await ensureDatabaseSeeded();
   const [
     allCategories,
@@ -371,7 +731,9 @@ export async function listProducts(params: { search?: string; type?: string; pag
   await ensureDatabaseSeeded();
   const limit = Math.min(100, Math.max(1, params.limit || 50));
   const page = Math.max(1, params.page || 1);
-  const all = await db.select().from(products).orderBy(asc(products.sortOrder), asc(products.id));
+  const all = shouldUseMemoryStore()
+    ? [...memoryStore.products].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+    : await db.select().from(products).orderBy(asc(products.sortOrder), asc(products.id));
   const q = params.search?.trim().toLowerCase() || '';
   const filtered = all.filter((p) => {
     if (params.type && params.type !== 'all' && p.type !== params.type) return false;
@@ -527,6 +889,7 @@ export async function listBuyers(params: { search?: string; status?: string; cou
   if (await shouldUseMysql()) return mysqlListBuyers(params);
   const limit = Math.min(100, Math.max(1, params.limit || 50));
   const page = Math.max(1, params.page || 1);
+  if (shouldUseMemoryStore()) return { items: [], total: 0, page, limit };
   const all = await db.select().from(buyers).orderBy(desc(buyers.updatedAt), desc(buyers.id));
   const q = params.search?.trim().toLowerCase() || '';
   const filtered = all.filter((b) => {
@@ -740,6 +1103,7 @@ export async function listOrders(params: { search?: string; orderStatus?: string
   if (await shouldUseMysql()) return mysqlListOrders(params);
   const limit = Math.min(100, Math.max(1, params.limit || 50));
   const page = Math.max(1, params.page || 1);
+  if (shouldUseMemoryStore()) return { items: [], total: 0, page, limit };
   const all = await db.select().from(exportOrders).orderBy(desc(exportOrders.createdAt), desc(exportOrders.id));
   const q = params.search?.trim().toLowerCase() || '';
   const filtered = all.filter((o) => {
@@ -821,6 +1185,7 @@ export async function listLeads(params: { search?: string; followUpStatus?: stri
   if (await shouldUseMysql()) return mysqlListLeads(params);
   const limit = Math.min(100, Math.max(1, params.limit || 50));
   const page = Math.max(1, params.page || 1);
+  if (shouldUseMemoryStore()) return { items: [], total: 0, page, limit };
   const all = await db.select().from(contactLeads).orderBy(desc(contactLeads.createdAt), desc(contactLeads.id));
   const q = params.search?.trim().toLowerCase() || '';
   const filtered = all.filter((l) => {

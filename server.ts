@@ -1,13 +1,14 @@
+import 'dotenv/config';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import dotenv from 'dotenv';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { asc, desc, eq } from 'drizzle-orm';
 import { db } from './src/db/index.ts';
+import { extractDatabaseError } from './src/db/mysql.ts';
 import {
   blogs,
   categories,
@@ -18,7 +19,6 @@ import {
   products,
   researchLogs,
   testimonials,
-  users,
 } from './src/db/schema.ts';
 import {
   checkDatabaseHealth,
@@ -29,6 +29,7 @@ import {
   createLeadRecord,
   createOrderRecord,
   createProductRecord,
+  createUserRecord,
   deleteBuyerRecord,
   deleteGalleryImageRecord,
   deleteLeadRecord,
@@ -58,6 +59,7 @@ import {
   updateLeadRecord,
   updateOrderRecord,
   updateProductRecord,
+  updateUserRecord,
   upsertSettingRecord,
 } from './src/db/store.ts';
 import { createAuthToken, hashPassword, verifyPassword } from './src/lib/auth.ts';
@@ -66,8 +68,6 @@ import { runExportMarketResearch, runWhatsAppAssistantChat } from './src/lib/gem
 import { requireAuth, requireRole } from './src/middleware/auth.ts';
 import type { AuthRequest } from './src/middleware/auth.ts';
 import { createRateLimiter } from './src/middleware/rateLimit.ts';
-
-dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -332,7 +332,9 @@ async function startServer() {
         driver: dbStatus.driver,
       });
     } catch (error: any) {
-      res.status(500).json({ error: error.message || 'Unable to verify auth status' });
+      const details = extractDatabaseError(error);
+      console.error('[Auth] /api/auth/status database error:', details);
+      res.status(500).json({ error: 'Unable to verify authentication status.' });
     }
   });
 
@@ -361,13 +363,17 @@ async function startServer() {
 
       const ipAddress =
         (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || '';
-      await logLoginAttempt({
-        userId: user.id,
-        email: user.email,
-        status: 'setup_success',
-        ipAddress,
-        userAgent: req.headers['user-agent'] || '',
-      });
+      try {
+        await logLoginAttempt({
+          userId: user.id,
+          email: user.email,
+          status: 'setup_success',
+          ipAddress,
+          userAgent: req.headers['user-agent'] || '',
+        });
+      } catch (logErr) {
+        console.warn('[Auth] Setup audit log warning:', extractDatabaseError(logErr));
+      }
 
       const token = createAuthToken({
         id: user.id,
@@ -384,11 +390,14 @@ async function startServer() {
           email: user.email,
           displayName: user.displayName,
           role: user.role,
+          permissions: Array.isArray(user.permissions) ? user.permissions : ['*'],
           isActive: user.isActive,
         },
       });
     } catch (error: any) {
-      res.status(500).json({ error: error.message || 'Initial admin setup failed.' });
+      const details = extractDatabaseError(error);
+      console.error('[Auth] /api/auth/setup database error:', details);
+      res.status(500).json({ error: 'Initial administrator setup failed.' });
     }
   });
 
@@ -406,35 +415,47 @@ async function startServer() {
 
       const user = await findUserByEmail(email);
       if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
-        await logLoginAttempt({
-          userId: user?.id ?? null,
-          email,
-          status: 'failed_invalid_credentials',
-          ipAddress,
-          userAgent,
-        });
+        try {
+          await logLoginAttempt({
+            userId: user?.id ?? null,
+            email,
+            status: 'failed_invalid_credentials',
+            ipAddress,
+            userAgent,
+          });
+        } catch (logErr) {
+          console.warn('[Auth] Login audit log warning:', extractDatabaseError(logErr));
+        }
         return res.status(401).json({ error: 'Invalid email or password.' });
       }
 
       if (!user.isActive) {
-        await logLoginAttempt({
-          userId: user.id,
-          email,
-          status: 'failed_suspended',
-          ipAddress,
-          userAgent,
-        });
+        try {
+          await logLoginAttempt({
+            userId: user.id,
+            email,
+            status: 'failed_suspended',
+            ipAddress,
+            userAgent,
+          });
+        } catch (logErr) {
+          console.warn('[Auth] Login audit log warning:', extractDatabaseError(logErr));
+        }
         return res.status(403).json({ error: 'This administrator account is suspended.' });
       }
 
       await touchLastLogin(user.id);
-      await logLoginAttempt({
-        userId: user.id,
-        email: user.email,
-        status: 'success',
-        ipAddress,
-        userAgent,
-      });
+      try {
+        await logLoginAttempt({
+          userId: user.id,
+          email: user.email,
+          status: 'success',
+          ipAddress,
+          userAgent,
+        });
+      } catch (logErr) {
+        console.warn('[Auth] Login audit log warning:', extractDatabaseError(logErr));
+      }
 
       const token = createAuthToken({
         id: user.id,
@@ -451,11 +472,14 @@ async function startServer() {
           email: user.email,
           displayName: user.displayName,
           role: user.role,
+          permissions: Array.isArray(user.permissions) ? user.permissions : [],
           isActive: user.isActive,
         },
       });
     } catch (error: any) {
-      res.status(500).json({ error: error.message || 'Sign-in failed.' });
+      const details = extractDatabaseError(error);
+      console.error('[Auth] /api/auth/login database error:', details);
+      res.status(500).json({ error: 'Authentication check failed due to a database error.' });
     }
   });
 
@@ -2448,7 +2472,7 @@ async function startServer() {
     }
   );
 
-  // Users & Permissions (DB-backed credentials + RBAC)
+  // Users & Permissions (DB-backed credentials + RBAC via unified store)
   app.post(
     '/api/admin/users',
     requireAuth,
@@ -2469,30 +2493,41 @@ async function startServer() {
           return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
         }
 
-        const inserted = await db
-          .insert(users)
-          .values({
-            uid: `user-${crypto.randomUUID()}`,
-            email,
-            displayName,
-            role,
-            permissions: role === 'super_admin' ? ['*'] : [],
-            passwordHash: password ? hashPassword(password) : '',
-            isActive: true,
-          })
-          .returning({
-            id: users.id,
-            uid: users.uid,
-            email: users.email,
-            displayName: users.displayName,
-            role: users.role,
-            isActive: users.isActive,
-            createdAt: users.createdAt,
-          });
+        const existing = await findUserByEmail(email);
+        if (existing) {
+          return res.status(409).json({ error: 'A user with this email already exists.' });
+        }
 
-        res.status(201).json({ user: inserted[0] });
+        const permissions = Array.isArray(req.body?.permissions)
+          ? req.body.permissions.map((p: unknown) => String(p))
+          : role === 'super_admin'
+            ? ['*']
+            : [];
+
+        const created = await createUserRecord({
+          email,
+          displayName,
+          role,
+          permissions,
+          passwordHash: password ? hashPassword(password) : '',
+        });
+
+        res.status(201).json({
+          user: {
+            id: created.id,
+            uid: created.uid,
+            email: created.email,
+            displayName: created.displayName,
+            role: created.role,
+            permissions: Array.isArray(created.permissions) ? created.permissions : [],
+            isActive: created.isActive,
+            createdAt: created.createdAt,
+          },
+        });
       } catch (error: any) {
-        res.status(500).json({ error: error.message || 'Failed to add user' });
+        const details = extractDatabaseError(error);
+        console.error('[Users] Failed to create user:', details);
+        res.status(500).json({ error: 'Failed to add user.' });
       }
     }
   );
@@ -2504,36 +2539,49 @@ async function startServer() {
     async (req: AuthRequest, res) => {
       try {
         const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id <= 0) {
+          return res.status(400).json({ error: 'Invalid user ID.' });
+        }
         const body = req.body || {};
         const role = ['super_admin', 'admin', 'editor', 'viewer'].includes(body.role)
           ? String(body.role)
           : undefined;
+        if (body.password && String(body.password).length < 8) {
+          return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
+        }
 
-        const updated = await db
-          .update(users)
-          .set({
-            ...(role ? { role } : {}),
-            ...(body.isActive !== undefined ? { isActive: Boolean(body.isActive) } : {}),
-            ...(body.displayName !== undefined ? { displayName: String(body.displayName) } : {}),
-            ...(body.password && String(body.password).length >= 8
-              ? { passwordHash: hashPassword(String(body.password)) }
-              : {}),
-            updatedAt: new Date(),
-          })
-          .where(eq(users.id, id))
-          .returning({
-            id: users.id,
-            uid: users.uid,
-            email: users.email,
-            displayName: users.displayName,
-            role: users.role,
-            isActive: users.isActive,
-            createdAt: users.createdAt,
-          });
+        const updated = await updateUserRecord(id, {
+          ...(role ? { role } : {}),
+          ...(body.isActive !== undefined ? { isActive: Boolean(body.isActive) } : {}),
+          ...(body.displayName !== undefined ? { displayName: String(body.displayName) } : {}),
+          ...(body.password && String(body.password).length >= 8
+            ? { passwordHash: hashPassword(String(body.password)) }
+            : {}),
+          ...(Array.isArray(body.permissions)
+            ? { permissions: body.permissions.map((p: unknown) => String(p)) }
+            : {}),
+        });
 
-        res.json({ user: updated[0] });
+        if (!updated) {
+          return res.status(404).json({ error: 'User not found.' });
+        }
+
+        res.json({
+          user: {
+            id: updated.id,
+            uid: updated.uid,
+            email: updated.email,
+            displayName: updated.displayName,
+            role: updated.role,
+            permissions: Array.isArray(updated.permissions) ? updated.permissions : [],
+            isActive: updated.isActive,
+            createdAt: updated.createdAt,
+          },
+        });
       } catch (error: any) {
-        res.status(500).json({ error: error.message || 'Failed to update user permissions' });
+        const details = extractDatabaseError(error);
+        console.error('[Users] Failed to update user:', details);
+        res.status(500).json({ error: 'Failed to update user permissions.' });
       }
     }
   );

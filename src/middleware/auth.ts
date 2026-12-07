@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { verifyAuthToken } from '../lib/auth.ts';
 import type { AuthTokenPayload } from '../lib/auth.ts';
 import { findUserById } from '../db/store.ts';
+import { extractDatabaseError } from '../db/mysql.ts';
 
 export interface AuthUserRecord {
   id: number;
@@ -55,7 +56,7 @@ export const requireAuth = async (
     };
     next();
   } catch (error) {
-    console.error('Auth verification error:', error);
+    console.error('[Auth] Verification error:', extractDatabaseError(error));
     return res.status(401).json({ error: 'Unauthorized: Authentication check failed' });
   }
 };

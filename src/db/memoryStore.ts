@@ -13,9 +13,22 @@ export interface MemoryUser {
   email: string;
   displayName: string | null;
   role: string;
+  permissions: string[];
+  passwordHash: string;
   isActive: boolean;
+  lastLoginAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface MemoryLoginActivity {
+  id: number;
+  userId: number | null;
+  email: string;
+  status: string;
+  ipAddress: string;
+  userAgent: string;
+  createdAt: Date;
 }
 
 export interface MemoryCategory {
@@ -189,6 +202,7 @@ class InMemoryStore {
   private initialized = false;
   private nextIds = {
     users: 1,
+    loginActivity: 1,
     categories: 1,
     products: 1,
     enquiries: 1,
@@ -202,6 +216,7 @@ class InMemoryStore {
   };
 
   users: MemoryUser[] = [];
+  loginActivity: MemoryLoginActivity[] = [];
   categories: MemoryCategory[] = [];
   products: MemoryProduct[] = [];
   enquiries: MemoryEnquiry[] = [];

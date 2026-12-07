@@ -5,16 +5,17 @@ var __export = (target, all) => {
 };
 
 // server.ts
+import "dotenv/config";
 import crypto4 from "crypto";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import dotenv from "dotenv";
 import express from "express";
 import multer from "multer";
 import { asc as asc3, desc as desc3, eq as eq3 } from "drizzle-orm";
 
 // src/db/index.ts
+import "dotenv/config";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 
@@ -374,6 +375,128 @@ try {
   db = new Proxy({}, {
     get: (_target, prop) => prop === "query" ? new Proxy({}, { get: () => noOp }) : async () => []
   });
+}
+
+// src/db/mysql.ts
+import "dotenv/config";
+import mysql from "mysql2/promise";
+function getMysqlConfig() {
+  const host = (process.env.DB_HOST || process.env.MYSQL_HOST || "").trim();
+  const port = Number(process.env.DB_PORT || process.env.MYSQL_PORT || 3306);
+  const database = (process.env.DB_NAME || process.env.MYSQL_DATABASE || "").trim();
+  const user = (process.env.DB_USER || process.env.MYSQL_USER || "").trim();
+  const password = process.env.DB_PASSWORD ?? process.env.MYSQL_PASSWORD ?? "";
+  return { host, port, database, user, password };
+}
+function isMysqlConfigured() {
+  const cfg = getMysqlConfig();
+  return Boolean(cfg.host && cfg.database && cfg.user);
+}
+function isPostgresConfigured() {
+  return Boolean(
+    process.env.SQL_HOST && process.env.SQL_HOST.trim() !== "" && process.env.SQL_DB_NAME && process.env.SQL_DB_NAME.trim() !== "" && process.env.SQL_USER && process.env.SQL_USER.trim() !== ""
+  );
+}
+function extractDatabaseError(err) {
+  let cur = err;
+  for (let depth = 0; depth < 4 && cur?.cause; depth++) {
+    cur = cur.cause;
+  }
+  const code = typeof cur?.code === "string" ? cur.code : void 0;
+  const message = typeof cur?.sqlMessage === "string" ? cur.sqlMessage : typeof cur?.message === "string" ? cur.message : String(err || "Unknown database error");
+  const detail = typeof cur?.detail === "string" ? cur.detail : void 0;
+  const hint = typeof cur?.hint === "string" ? cur.hint : void 0;
+  return { code, message, detail, hint };
+}
+var _mysqlProbeResult = null;
+var _mysqlProbePromise = null;
+function getMysqlPool() {
+  const cfg = getMysqlConfig();
+  if (!cfg.host || !cfg.database || !cfg.user) {
+    throw new Error(
+      "MySQL environment variables (DB_HOST, DB_NAME, DB_USER, DB_PASSWORD) are not configured."
+    );
+  }
+  if (!global._mysqlPool) {
+    global._mysqlPool = mysql.createPool({
+      host: cfg.host,
+      port: cfg.port,
+      database: cfg.database,
+      user: cfg.user,
+      password: cfg.password,
+      connectTimeout: 5e3,
+      waitForConnections: true,
+      connectionLimit: 10,
+      maxIdle: 5,
+      idleTimeout: 6e4,
+      queueLimit: 0,
+      enableKeepAlive: true,
+      keepAliveInitialDelay: 0,
+      timezone: "Z"
+    });
+  }
+  return global._mysqlPool;
+}
+async function shouldUseMysql() {
+  if (!isMysqlConfigured()) return false;
+  if (_mysqlProbeResult !== null) return _mysqlProbeResult;
+  if (_mysqlProbePromise) return _mysqlProbePromise;
+  const cfg = getMysqlConfig();
+  _mysqlProbePromise = (async () => {
+    try {
+      const pool = getMysqlPool();
+      await pool.query("SELECT 1 AS ok");
+      _mysqlProbeResult = true;
+      return true;
+    } catch (err) {
+      const details = extractDatabaseError(err);
+      const isLocalLoopback = cfg.host === "localhost" || cfg.host === "127.0.0.1";
+      if (isPostgresConfigured() && isLocalLoopback) {
+        console.warn(
+          `[DB] MySQL (${cfg.host}:${cfg.port}) unreachable in sandbox (${details.code || details.message}); using PostgreSQL.`
+        );
+        _mysqlProbeResult = false;
+        return false;
+      }
+      console.error(
+        `[DB] MySQL connection check failed for ${cfg.host}:${cfg.port} (${details.code || "ERR"}): ${details.message}`
+      );
+      return true;
+    } finally {
+      _mysqlProbePromise = null;
+    }
+  })();
+  return _mysqlProbePromise;
+}
+async function mysqlQuery(sqlText, params = []) {
+  const pool = getMysqlPool();
+  const [rows] = await pool.execute(sqlText, params);
+  return rows;
+}
+async function mysqlExecute(sqlText, params = []) {
+  const pool = getMysqlPool();
+  const [result] = await pool.execute(sqlText, params);
+  return result;
+}
+async function withMysqlTransaction(fn) {
+  const pool = getMysqlPool();
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const result = await fn(conn);
+    await conn.commit();
+    return result;
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+async function checkMysqlHealth() {
+  const pool = getMysqlPool();
+  await pool.query("SELECT 1 AS ok");
+  return { ok: true, driver: "mysql" };
 }
 
 // src/db/store.ts
@@ -1828,6 +1951,7 @@ var InMemoryStore = class {
     this.initialized = false;
     this.nextIds = {
       users: 1,
+      loginActivity: 1,
       categories: 1,
       products: 1,
       enquiries: 1,
@@ -1840,6 +1964,7 @@ var InMemoryStore = class {
       heroBanners: 1
     };
     this.users = [];
+    this.loginActivity = [];
     this.categories = [];
     this.products = [];
     this.enquiries = [];
@@ -2284,101 +2409,168 @@ async function getBlogBySlug(slug, includeUnpublished = false) {
     throw new Error("Failed to load article.", { cause: error });
   }
 }
-
-// src/db/mysql.ts
-import mysql from "mysql2/promise";
-function isMysqlConfigured() {
-  return Boolean(
-    process.env.DB_HOST && process.env.DB_HOST.trim() !== "" && process.env.DB_NAME && process.env.DB_NAME.trim() !== "" && process.env.DB_USER && process.env.DB_USER.trim() !== ""
-  );
-}
-function isPostgresConfigured() {
-  return Boolean(
-    process.env.SQL_HOST && process.env.SQL_HOST.trim() !== "" && process.env.SQL_DB_NAME && process.env.SQL_DB_NAME.trim() !== "" && process.env.SQL_USER && process.env.SQL_USER.trim() !== ""
-  );
-}
-var _mysqlProbeResult = null;
-var _mysqlProbePromise = null;
-function getMysqlPool() {
-  if (!isMysqlConfigured()) {
-    throw new Error(
-      "MySQL environment variables (DB_HOST, DB_NAME, DB_USER, DB_PASSWORD) are not configured."
-    );
-  }
-  if (!global._mysqlPool) {
-    global._mysqlPool = mysql.createPool({
-      host: process.env.DB_HOST,
-      port: Number(process.env.DB_PORT || 3306),
-      database: process.env.DB_NAME,
-      user: process.env.DB_USER,
-      password: process.env.DB_PASSWORD || "",
-      connectTimeout: 3e3,
-      waitForConnections: true,
-      connectionLimit: 10,
-      maxIdle: 5,
-      idleTimeout: 6e4,
-      queueLimit: 0,
-      enableKeepAlive: true,
-      keepAliveInitialDelay: 0,
-      timezone: "Z"
-    });
-  }
-  return global._mysqlPool;
-}
-async function shouldUseMysql() {
-  if (!isMysqlConfigured()) return false;
-  if (_mysqlProbeResult !== null) return _mysqlProbeResult;
-  if (_mysqlProbePromise) return _mysqlProbePromise;
-  _mysqlProbePromise = (async () => {
-    try {
-      const pool = getMysqlPool();
-      await pool.query("SELECT 1 AS ok");
-      _mysqlProbeResult = true;
-      return true;
-    } catch (err) {
-      if (isPostgresConfigured()) {
-        console.warn(
-          `[DB] MySQL (${process.env.DB_HOST}:${process.env.DB_PORT || 3306}) unreachable in preview sandbox (${err?.code || err?.message}); using Cloud SQL PostgreSQL.`
-        );
-        _mysqlProbeResult = false;
-        return false;
-      }
-      return true;
-    } finally {
-      _mysqlProbePromise = null;
-    }
-  })();
-  return _mysqlProbePromise;
-}
-async function mysqlQuery(sqlText, params = []) {
-  const pool = getMysqlPool();
-  const [rows] = await pool.execute(sqlText, params);
-  return rows;
-}
-async function mysqlExecute(sqlText, params = []) {
-  const pool = getMysqlPool();
-  const [result] = await pool.execute(sqlText, params);
-  return result;
-}
-async function withMysqlTransaction(fn) {
-  const pool = getMysqlPool();
-  const conn = await pool.getConnection();
+async function getAdminOverview() {
   try {
-    await conn.beginTransaction();
-    const result = await fn(conn);
-    await conn.commit();
-    return result;
-  } catch (err) {
-    await conn.rollback();
-    throw err;
-  } finally {
-    conn.release();
+    await ensureDatabaseSeeded();
+    const [allProducts, allCategories, allEnquiries, recentResearch, allBlogs] = shouldUseMemoryStore() ? [
+      [...memoryStore.products].sort(
+        (a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()
+      ),
+      [...memoryStore.categories].sort((a, b) => a.sortOrder - b.sortOrder),
+      [...memoryStore.enquiries].sort(
+        (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+      ),
+      [...memoryStore.researchLogs].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 5),
+      [...memoryStore.blogs].sort(
+        (a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()
+      )
+    ] : await Promise.all([
+      db.select().from(products).orderBy(desc(products.updatedAt)),
+      db.select().from(categories).orderBy(asc(categories.sortOrder)),
+      db.select().from(enquiries).orderBy(desc(enquiries.createdAt)),
+      db.select().from(researchLogs).orderBy(desc(researchLogs.createdAt)).limit(5),
+      db.select().from(blogs).orderBy(desc(blogs.updatedAt))
+    ]);
+    const fruitCategoriesCount = allCategories.filter((c) => c.type === "fruit").length;
+    const vegetableCategoriesCount = allCategories.filter(
+      (c) => c.type === "vegetable"
+    ).length;
+    const activeProductsCount = allProducts.filter((p) => p.isPublished).length;
+    const newEnquiriesCount = allEnquiries.filter((e) => e.status === "New").length;
+    const unreadEnquiriesCount = allEnquiries.filter((e) => !e.isRead).length;
+    const countryCounts = {};
+    const statusCounts = {
+      New: 0,
+      Contacted: 0,
+      Quoted: 0,
+      Negotiation: 0,
+      Converted: 0,
+      Closed: 0
+    };
+    for (const enq of allEnquiries) {
+      countryCounts[enq.country] = (countryCounts[enq.country] || 0) + 1;
+      statusCounts[enq.status] = (statusCounts[enq.status] || 0) + 1;
+    }
+    const countriesOfInterest = Object.entries(countryCounts).map(([country, count]) => ({ country, count })).sort((a, b) => b.count - a.count);
+    const categoryDistribution = allCategories.map((cat) => ({
+      name: cat.name,
+      type: cat.type,
+      count: allProducts.filter((p) => p.categoryId === cat.id).length
+    }));
+    return {
+      stats: {
+        totalProducts: allProducts.length,
+        activeProducts: activeProductsCount,
+        fruitProducts: allProducts.filter((p) => p.type === "fruit").length,
+        vegetableProducts: allProducts.filter((p) => p.type === "vegetable").length,
+        fruitCategories: fruitCategoriesCount,
+        vegetableCategories: vegetableCategoriesCount,
+        totalEnquiries: allEnquiries.length,
+        newEnquiries: newEnquiriesCount,
+        unreadEnquiries: unreadEnquiriesCount,
+        uniqueCountries: countriesOfInterest.length,
+        totalBlogs: allBlogs.length
+      },
+      countriesOfInterest,
+      statusDistribution: statusCounts,
+      categoryDistribution,
+      recentlyUpdatedProducts: allProducts.slice(0, 6),
+      recentEnquiries: allEnquiries.slice(0, 6),
+      recentResearch
+    };
+  } catch (error) {
+    console.error("getAdminOverview error:", error);
+    throw new Error("Failed to load dashboard overview.", { cause: error });
   }
 }
-async function checkMysqlHealth() {
-  const pool = getMysqlPool();
-  await pool.query("SELECT 1 AS ok");
-  return { ok: true, driver: "mysql" };
+async function getAllAdminData() {
+  try {
+    await ensureDatabaseSeeded();
+    if (shouldUseMemoryStore()) {
+      return {
+        categories: [...memoryStore.categories].sort(
+          (a, b) => a.type.localeCompare(b.type) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)
+        ),
+        products: [...memoryStore.products].sort(
+          (a, b) => a.sortOrder - b.sortOrder || a.id - b.id
+        ),
+        enquiries: [...memoryStore.enquiries].sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+        ),
+        settings: memoryStore.settings,
+        researchLogs: [...memoryStore.researchLogs].sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+        ),
+        mediaAssets: [...memoryStore.mediaAssets].sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+        ),
+        users: [...memoryStore.users].sort((a, b) => a.id - b.id),
+        blogs: [...memoryStore.blogs].sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+        ),
+        gallery: [...memoryStore.galleryItems].sort(
+          (a, b) => a.sortOrder - b.sortOrder || a.id - b.id
+        ),
+        testimonials: [...memoryStore.testimonials].sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+        ),
+        newsletterSubscribers: [...memoryStore.newsletterSubscribers].sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+        ),
+        banners: [...memoryStore.heroBanners].sort(
+          (a, b) => a.sortOrder - b.sortOrder || a.id - b.id
+        )
+      };
+    }
+    const [
+      allCategories,
+      allProducts,
+      allEnquiries,
+      allSettings,
+      allResearch,
+      allMedia,
+      allUsers,
+      allBlogs,
+      allGallery,
+      allTestimonials,
+      allSubscribers,
+      allBanners
+    ] = await Promise.all([
+      db.select().from(categories).orderBy(asc(categories.type), asc(categories.sortOrder), asc(categories.name)),
+      db.select().from(products).orderBy(asc(products.sortOrder), asc(products.id)),
+      db.select().from(enquiries).orderBy(desc(enquiries.createdAt)),
+      db.select().from(siteSettings),
+      db.select().from(researchLogs).orderBy(desc(researchLogs.createdAt)),
+      db.select().from(mediaAssets).orderBy(desc(mediaAssets.createdAt)),
+      db.select().from(users).orderBy(asc(users.id)),
+      db.select().from(blogs).orderBy(desc(blogs.createdAt)),
+      db.select().from(galleryItems).orderBy(asc(galleryItems.sortOrder), asc(galleryItems.id)),
+      db.select().from(testimonials).orderBy(desc(testimonials.createdAt)),
+      db.select().from(newsletterSubscribers).orderBy(desc(newsletterSubscribers.createdAt)),
+      db.select().from(heroBanners).orderBy(asc(heroBanners.sortOrder), asc(heroBanners.id))
+    ]);
+    const settings = {};
+    for (const s of allSettings) {
+      settings[s.sectionKey] = s.data;
+    }
+    return {
+      categories: allCategories,
+      products: allProducts,
+      enquiries: allEnquiries,
+      settings,
+      researchLogs: allResearch,
+      mediaAssets: allMedia,
+      users: allUsers,
+      blogs: allBlogs,
+      gallery: allGallery,
+      testimonials: allTestimonials,
+      newsletterSubscribers: allSubscribers,
+      banners: allBanners
+    };
+  } catch (error) {
+    console.error("getAllAdminData error:", error);
+    throw new Error("Failed to load admin records.", { cause: error });
+  }
 }
 
 // src/db/mysqlQueries.ts
@@ -2644,10 +2836,94 @@ function mapBannerRow(r) {
   };
 }
 var mysqlSeedPromise = null;
+var mysqlAuthSchemaVerified = false;
+async function ensureMysqlAuthSchemaReady() {
+  if (mysqlAuthSchemaVerified) return;
+  await mysqlExecute(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+      uid VARCHAR(128) NOT NULL,
+      email VARCHAR(190) NOT NULL,
+      display_name VARCHAR(160) DEFAULT '',
+      role VARCHAR(40) NOT NULL DEFAULT 'viewer',
+      permissions JSON NOT NULL,
+      password_hash VARCHAR(255) DEFAULT '',
+      is_active TINYINT(1) NOT NULL DEFAULT 1,
+      last_login_at TIMESTAMP NULL DEFAULT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_users_uid (uid),
+      UNIQUE KEY uq_users_email (email)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  const cols = await mysqlQuery(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'`
+  );
+  const colSet = new Set(cols.map((c) => String(c.COLUMN_NAME).toLowerCase()));
+  if (!colSet.has("display_name")) {
+    await mysqlExecute(`ALTER TABLE users ADD COLUMN display_name VARCHAR(160) DEFAULT ''`);
+  }
+  if (!colSet.has("role")) {
+    await mysqlExecute(`ALTER TABLE users ADD COLUMN role VARCHAR(40) NOT NULL DEFAULT 'viewer'`);
+  }
+  if (!colSet.has("permissions")) {
+    await mysqlExecute(`ALTER TABLE users ADD COLUMN permissions JSON NULL`);
+    await mysqlExecute(`UPDATE users SET permissions = JSON_ARRAY() WHERE permissions IS NULL`);
+  }
+  if (!colSet.has("password_hash")) {
+    await mysqlExecute(`ALTER TABLE users ADD COLUMN password_hash VARCHAR(255) DEFAULT ''`);
+  }
+  if (!colSet.has("is_active")) {
+    await mysqlExecute(`ALTER TABLE users ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1`);
+  }
+  if (!colSet.has("last_login_at")) {
+    await mysqlExecute(`ALTER TABLE users ADD COLUMN last_login_at TIMESTAMP NULL DEFAULT NULL`);
+  }
+  await mysqlExecute(`
+    CREATE TABLE IF NOT EXISTS login_activity (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+      user_id INT UNSIGNED NULL,
+      email VARCHAR(190) NOT NULL,
+      status VARCHAR(40) NOT NULL DEFAULT 'success',
+      ip_address VARCHAR(64) DEFAULT '',
+      user_agent VARCHAR(255) DEFAULT '',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_login_activity_user (user_id),
+      KEY idx_login_activity_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await mysqlExecute(`
+    CREATE TABLE IF NOT EXISTS gallery_images (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+      title VARCHAR(190) NOT NULL,
+      description TEXT NULL,
+      category VARCHAR(120) NOT NULL DEFAULT 'Products',
+      file_name VARCHAR(255) NOT NULL,
+      file_path VARCHAR(512) NOT NULL,
+      image_url VARCHAR(512) NOT NULL,
+      alt_text VARCHAR(255) NOT NULL DEFAULT '',
+      file_size INT UNSIGNED NOT NULL DEFAULT 0,
+      mime_type VARCHAR(80) NOT NULL DEFAULT 'image/jpeg',
+      display_order INT NOT NULL DEFAULT 0,
+      status VARCHAR(32) NOT NULL DEFAULT 'Draft',
+      uploaded_by INT UNSIGNED NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_gallery_images_status_order (status, display_order, id),
+      KEY idx_gallery_images_category (category),
+      KEY idx_gallery_images_uploaded_by (uploaded_by)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  mysqlAuthSchemaVerified = true;
+}
 async function mysqlEnsureSeeded() {
   if (!mysqlSeedPromise) {
     mysqlSeedPromise = (async () => {
       try {
+        await ensureMysqlAuthSchemaReady();
         const existingCats = await mysqlQuery("SELECT id, slug, name FROM categories");
         const catMap = /* @__PURE__ */ new Map();
         if (existingCats.length === 0) {
@@ -2833,18 +3109,20 @@ async function mysqlGetBlogBySlug(slug, includeUnpublished = false) {
   return blog;
 }
 async function mysqlHasConfiguredAdmin() {
+  await ensureMysqlAuthSchemaReady();
   const rows = await mysqlQuery(
     "SELECT id FROM users WHERE password_hash IS NOT NULL AND password_hash <> '' AND is_active = 1 LIMIT 1"
   );
   return rows.length > 0;
 }
 async function mysqlSetupInitialAdmin(email, displayName, passwordHash) {
+  await ensureMysqlAuthSchemaReady();
   const cleanEmail = email.trim().toLowerCase();
-  const existing = await mysqlQuery("SELECT * FROM users WHERE email = ? LIMIT 1", [cleanEmail]);
+  const existing = await mysqlQuery("SELECT * FROM users WHERE LOWER(email) = ? LIMIT 1", [cleanEmail]);
   if (existing.length > 0) {
     await mysqlExecute(
-      `UPDATE users SET display_name = ?, role = 'super_admin', password_hash = ?, is_active = 1, last_login_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      [displayName || existing[0].display_name || "Administrator", passwordHash, existing[0].id]
+      `UPDATE users SET display_name = ?, role = 'super_admin', permissions = ?, password_hash = ?, is_active = 1, last_login_at = CURRENT_TIMESTAMP WHERE id = ?`,
+      [displayName || existing[0].display_name || "Administrator", JSON.stringify(["*"]), passwordHash, existing[0].id]
     );
     const reloaded = await mysqlQuery("SELECT * FROM users WHERE id = ? LIMIT 1", [existing[0].id]);
     return mapUserRow(reloaded[0]);
@@ -2859,12 +3137,45 @@ async function mysqlSetupInitialAdmin(email, displayName, passwordHash) {
   return mapUserRow(created[0]);
 }
 async function mysqlGetUserByEmail(email) {
-  const rows = await mysqlQuery("SELECT * FROM users WHERE email = ? LIMIT 1", [email.trim().toLowerCase()]);
+  await ensureMysqlAuthSchemaReady();
+  const rows = await mysqlQuery("SELECT * FROM users WHERE LOWER(email) = ? LIMIT 1", [email.trim().toLowerCase()]);
   return rows.length > 0 ? mapUserRow(rows[0]) : null;
 }
 async function mysqlGetUserById(id) {
+  await ensureMysqlAuthSchemaReady();
   const rows = await mysqlQuery("SELECT * FROM users WHERE id = ? LIMIT 1", [id]);
   return rows.length > 0 ? mapUserRow(rows[0]) : null;
+}
+async function mysqlCreateUser(input) {
+  await ensureMysqlAuthSchemaReady();
+  const cleanEmail = input.email.trim().toLowerCase();
+  const uid = `user-${crypto.randomUUID()}`;
+  const res = await mysqlExecute(
+    `INSERT INTO users (uid, email, display_name, role, permissions, password_hash, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, 1)`,
+    [uid, cleanEmail, input.displayName, input.role, JSON.stringify(input.permissions), input.passwordHash]
+  );
+  const rows = await mysqlQuery("SELECT * FROM users WHERE id = ? LIMIT 1", [res.insertId]);
+  return mapUserRow(rows[0]);
+}
+async function mysqlUpdateUser(id, input) {
+  await ensureMysqlAuthSchemaReady();
+  const existing = await mysqlQuery("SELECT * FROM users WHERE id = ? LIMIT 1", [id]);
+  if (existing.length === 0) return null;
+  const cur = mapUserRow(existing[0]);
+  await mysqlExecute(
+    `UPDATE users SET role = ?, is_active = ?, display_name = ?, password_hash = ?, permissions = ? WHERE id = ?`,
+    [
+      input.role !== void 0 ? input.role : cur.role,
+      input.isActive !== void 0 ? input.isActive ? 1 : 0 : cur.isActive ? 1 : 0,
+      input.displayName !== void 0 ? input.displayName : cur.displayName,
+      input.passwordHash !== void 0 ? input.passwordHash : cur.passwordHash,
+      JSON.stringify(input.permissions !== void 0 ? input.permissions : cur.permissions),
+      id
+    ]
+  );
+  const rows = await mysqlQuery("SELECT * FROM users WHERE id = ? LIMIT 1", [id]);
+  return mapUserRow(rows[0]);
 }
 async function mysqlUpdateLastLogin(userId) {
   await mysqlExecute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?", [userId]);
@@ -3621,8 +3932,73 @@ async function checkDatabaseHealth() {
   await db.execute(sql2`SELECT 1 AS ok`);
   return { ok: true, driver: "postgres" };
 }
+var postgresAuthSchemaVerified = false;
+async function ensurePostgresAuthSchemaReady() {
+  if (postgresAuthSchemaVerified || shouldUseMemoryStore()) return;
+  try {
+    await db.execute(sql2`
+      CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        uid TEXT NOT NULL UNIQUE,
+        email TEXT NOT NULL,
+        display_name TEXT DEFAULT '',
+        role TEXT NOT NULL DEFAULT 'viewer',
+        permissions JSONB NOT NULL DEFAULT '[]'::jsonb,
+        password_hash TEXT DEFAULT '',
+        is_active BOOLEAN NOT NULL DEFAULT true,
+        last_login_at TIMESTAMP NULL,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      )
+    `);
+    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT DEFAULT ''`);
+    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'viewer'`);
+    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions JSONB NOT NULL DEFAULT '[]'::jsonb`);
+    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT DEFAULT ''`);
+    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true`);
+    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMP NULL`);
+    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT NOW()`);
+    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW()`);
+    await db.execute(sql2`
+      CREATE TABLE IF NOT EXISTS login_activity (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        email TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'success',
+        ip_address TEXT DEFAULT '',
+        user_agent TEXT DEFAULT '',
+        created_at TIMESTAMP DEFAULT NOW()
+      )
+    `);
+    await db.execute(sql2`
+      CREATE TABLE IF NOT EXISTS gallery_images (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'Products',
+        file_name TEXT NOT NULL,
+        file_path TEXT NOT NULL,
+        image_url TEXT NOT NULL,
+        alt_text TEXT NOT NULL DEFAULT '',
+        file_size INTEGER NOT NULL DEFAULT 0,
+        mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
+        display_order INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'Draft',
+        uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      )
+    `);
+    postgresAuthSchemaVerified = true;
+  } catch (err) {
+    const details = extractDatabaseError(err);
+    console.error("[DB] PostgreSQL auth schema verification error:", details);
+    throw err;
+  }
+}
 async function ensureSeeded() {
   if (await shouldUseMysql()) return mysqlEnsureSeeded();
+  await ensurePostgresAuthSchemaReady();
   return ensureDatabaseSeeded();
 }
 async function fetchPublicSiteData() {
@@ -3639,14 +4015,50 @@ async function fetchBlogBySlug(slug, includeUnpublished = false) {
 }
 async function hasConfiguredAdmin() {
   if (await shouldUseMysql()) return mysqlHasConfiguredAdmin();
-  if (shouldUseMemoryStore()) return false;
+  if (shouldUseMemoryStore()) {
+    return memoryStore.users.some(
+      (u) => u.isActive && Boolean(u.passwordHash && u.passwordHash.trim() !== "")
+    );
+  }
+  await ensurePostgresAuthSchemaReady();
   const rows = await db.select({ id: users.id, passwordHash: users.passwordHash, isActive: users.isActive }).from(users);
   return rows.some((u) => u.isActive && Boolean(u.passwordHash && u.passwordHash.trim() !== ""));
 }
 async function setupInitialAdmin(email, displayName, passwordHash) {
   if (await shouldUseMysql()) return mysqlSetupInitialAdmin(email, displayName, passwordHash);
   const cleanEmail = email.trim().toLowerCase();
-  const existing = await db.select().from(users).where(eq2(users.email, cleanEmail)).limit(1);
+  if (shouldUseMemoryStore()) {
+    memoryStore.ensureSeeded();
+    const existingMem = memoryStore.users.find((u) => u.email.toLowerCase() === cleanEmail);
+    const now = /* @__PURE__ */ new Date();
+    if (existingMem) {
+      existingMem.displayName = displayName || existingMem.displayName || "Administrator";
+      existingMem.role = "super_admin";
+      existingMem.permissions = ["*"];
+      existingMem.passwordHash = passwordHash;
+      existingMem.isActive = true;
+      existingMem.lastLoginAt = now;
+      existingMem.updatedAt = now;
+      return existingMem;
+    }
+    const created = {
+      id: memoryStore.nextId("users"),
+      uid: `admin-${crypto2.randomUUID()}`,
+      email: cleanEmail,
+      displayName: displayName || "Super Admin",
+      role: "super_admin",
+      permissions: ["*"],
+      passwordHash,
+      isActive: true,
+      lastLoginAt: now,
+      createdAt: now,
+      updatedAt: now
+    };
+    memoryStore.users.push(created);
+    return created;
+  }
+  await ensurePostgresAuthSchemaReady();
+  const existing = await db.select().from(users).where(ilike(users.email, cleanEmail)).limit(1);
   if (existing.length > 0) {
     const updated = await db.update(users).set({
       displayName: displayName || existing[0].displayName || "Administrator",
@@ -3672,21 +4084,125 @@ async function setupInitialAdmin(email, displayName, passwordHash) {
   return inserted[0];
 }
 async function findUserByEmail(email) {
-  if (await shouldUseMysql()) return mysqlGetUserByEmail(email);
-  const rows = await db.select().from(users).where(eq2(users.email, email.trim().toLowerCase())).limit(1);
+  const cleanEmail = email.trim().toLowerCase();
+  if (await shouldUseMysql()) return mysqlGetUserByEmail(cleanEmail);
+  if (shouldUseMemoryStore()) {
+    return memoryStore.users.find((u) => u.email.toLowerCase() === cleanEmail) || null;
+  }
+  await ensurePostgresAuthSchemaReady();
+  const rows = await db.select().from(users).where(ilike(users.email, cleanEmail)).limit(1);
   return rows[0] || null;
 }
 async function findUserById(id) {
   if (await shouldUseMysql()) return mysqlGetUserById(id);
+  if (shouldUseMemoryStore()) {
+    return memoryStore.users.find((u) => u.id === id) || null;
+  }
+  await ensurePostgresAuthSchemaReady();
   const rows = await db.select().from(users).where(eq2(users.id, id)).limit(1);
   return rows[0] || null;
 }
+async function createUserRecord(input) {
+  if (await shouldUseMysql()) return mysqlCreateUser(input);
+  const cleanEmail = input.email.trim().toLowerCase();
+  if (shouldUseMemoryStore()) {
+    const now = /* @__PURE__ */ new Date();
+    const created = {
+      id: memoryStore.nextId("users"),
+      uid: `user-${crypto2.randomUUID()}`,
+      email: cleanEmail,
+      displayName: input.displayName,
+      role: input.role,
+      permissions: input.permissions,
+      passwordHash: input.passwordHash,
+      isActive: true,
+      lastLoginAt: null,
+      createdAt: now,
+      updatedAt: now
+    };
+    memoryStore.users.push(created);
+    return created;
+  }
+  await ensurePostgresAuthSchemaReady();
+  const inserted = await db.insert(users).values({
+    uid: `user-${crypto2.randomUUID()}`,
+    email: cleanEmail,
+    displayName: input.displayName,
+    role: input.role,
+    permissions: input.permissions,
+    passwordHash: input.passwordHash,
+    isActive: true
+  }).returning({
+    id: users.id,
+    uid: users.uid,
+    email: users.email,
+    displayName: users.displayName,
+    role: users.role,
+    permissions: users.permissions,
+    isActive: users.isActive,
+    createdAt: users.createdAt
+  });
+  return inserted[0];
+}
+async function updateUserRecord(id, input) {
+  if (await shouldUseMysql()) return mysqlUpdateUser(id, input);
+  if (shouldUseMemoryStore()) {
+    const user = memoryStore.users.find((u) => u.id === id);
+    if (!user) return null;
+    if (input.role !== void 0) user.role = input.role;
+    if (input.isActive !== void 0) user.isActive = input.isActive;
+    if (input.displayName !== void 0) user.displayName = input.displayName;
+    if (input.passwordHash !== void 0) user.passwordHash = input.passwordHash;
+    if (input.permissions !== void 0) user.permissions = input.permissions;
+    user.updatedAt = /* @__PURE__ */ new Date();
+    return user;
+  }
+  await ensurePostgresAuthSchemaReady();
+  const updated = await db.update(users).set({
+    ...input.role !== void 0 ? { role: input.role } : {},
+    ...input.isActive !== void 0 ? { isActive: input.isActive } : {},
+    ...input.displayName !== void 0 ? { displayName: input.displayName } : {},
+    ...input.passwordHash !== void 0 ? { passwordHash: input.passwordHash } : {},
+    ...input.permissions !== void 0 ? { permissions: input.permissions } : {},
+    updatedAt: /* @__PURE__ */ new Date()
+  }).where(eq2(users.id, id)).returning({
+    id: users.id,
+    uid: users.uid,
+    email: users.email,
+    displayName: users.displayName,
+    role: users.role,
+    permissions: users.permissions,
+    isActive: users.isActive,
+    createdAt: users.createdAt
+  });
+  return updated[0] || null;
+}
 async function touchLastLogin(userId) {
   if (await shouldUseMysql()) return mysqlUpdateLastLogin(userId);
+  if (shouldUseMemoryStore()) {
+    const u = memoryStore.users.find((x) => x.id === userId);
+    if (u) {
+      u.lastLoginAt = /* @__PURE__ */ new Date();
+      u.updatedAt = /* @__PURE__ */ new Date();
+    }
+    return;
+  }
   await db.update(users).set({ lastLoginAt: /* @__PURE__ */ new Date(), updatedAt: /* @__PURE__ */ new Date() }).where(eq2(users.id, userId));
 }
 async function logLoginAttempt(input) {
   if (await shouldUseMysql()) return mysqlRecordLoginActivity(input);
+  if (shouldUseMemoryStore()) {
+    memoryStore.loginActivity.unshift({
+      id: memoryStore.nextId("loginActivity"),
+      userId: input.userId ?? null,
+      email: input.email.toLowerCase(),
+      status: input.status,
+      ipAddress: (input.ipAddress || "").slice(0, 64),
+      userAgent: (input.userAgent || "").slice(0, 255),
+      createdAt: /* @__PURE__ */ new Date()
+    });
+    return;
+  }
   await db.insert(loginActivity).values({
     userId: input.userId ?? null,
     email: input.email.toLowerCase(),
@@ -3697,6 +4213,20 @@ async function logLoginAttempt(input) {
 }
 async function fetchDashboardOverview() {
   if (await shouldUseMysql()) return mysqlGetDashboardOverview();
+  if (shouldUseMemoryStore()) {
+    const overview = await getAdminOverview();
+    return {
+      ...overview,
+      stats: {
+        ...overview.stats,
+        totalBuyers: 0,
+        totalOrders: 0,
+        totalOrderValue: 0,
+        totalLeads: 0
+      },
+      recentLogins: memoryStore.loginActivity.slice(0, 10)
+    };
+  }
   await ensureDatabaseSeeded();
   const [
     allProducts,
@@ -3766,6 +4296,28 @@ async function fetchDashboardOverview() {
 }
 async function fetchAllAdminData() {
   if (await shouldUseMysql()) return mysqlGetAllAdminData();
+  if (shouldUseMemoryStore()) {
+    const data = await getAllAdminData();
+    return {
+      ...data,
+      users: data.users.map((u) => ({
+        id: u.id,
+        uid: u.uid,
+        email: u.email,
+        displayName: u.displayName,
+        role: u.role,
+        permissions: Array.isArray(u.permissions) ? u.permissions : [],
+        isActive: u.isActive,
+        lastLoginAt: u.lastLoginAt ?? null,
+        createdAt: u.createdAt,
+        updatedAt: u.updatedAt
+      })),
+      galleryImages: [],
+      buyers: [],
+      orders: [],
+      leads: []
+    };
+  }
   await ensureDatabaseSeeded();
   const [
     allCategories,
@@ -3841,7 +4393,7 @@ async function listProducts(params) {
   await ensureDatabaseSeeded();
   const limit = Math.min(100, Math.max(1, params.limit || 50));
   const page = Math.max(1, params.page || 1);
-  const all = await db.select().from(products).orderBy(asc2(products.sortOrder), asc2(products.id));
+  const all = shouldUseMemoryStore() ? [...memoryStore.products].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id) : await db.select().from(products).orderBy(asc2(products.sortOrder), asc2(products.id));
   const q = params.search?.trim().toLowerCase() || "";
   const filtered = all.filter((p) => {
     if (params.type && params.type !== "all" && p.type !== params.type) return false;
@@ -3961,6 +4513,7 @@ async function listBuyers(params) {
   if (await shouldUseMysql()) return mysqlListBuyers(params);
   const limit = Math.min(100, Math.max(1, params.limit || 50));
   const page = Math.max(1, params.page || 1);
+  if (shouldUseMemoryStore()) return { items: [], total: 0, page, limit };
   const all = await db.select().from(buyers).orderBy(desc2(buyers.updatedAt), desc2(buyers.id));
   const q = params.search?.trim().toLowerCase() || "";
   const filtered = all.filter((b) => {
@@ -4097,6 +4650,7 @@ async function listOrders(params) {
   if (await shouldUseMysql()) return mysqlListOrders(params);
   const limit = Math.min(100, Math.max(1, params.limit || 50));
   const page = Math.max(1, params.page || 1);
+  if (shouldUseMemoryStore()) return { items: [], total: 0, page, limit };
   const all = await db.select().from(exportOrders).orderBy(desc2(exportOrders.createdAt), desc2(exportOrders.id));
   const q = params.search?.trim().toLowerCase() || "";
   const filtered = all.filter((o) => {
@@ -4156,6 +4710,7 @@ async function listLeads(params) {
   if (await shouldUseMysql()) return mysqlListLeads(params);
   const limit = Math.min(100, Math.max(1, params.limit || 50));
   const page = Math.max(1, params.page || 1);
+  if (shouldUseMemoryStore()) return { items: [], total: 0, page, limit };
   const all = await db.select().from(contactLeads).orderBy(desc2(contactLeads.createdAt), desc2(contactLeads.id));
   const q = params.search?.trim().toLowerCase() || "";
   const filtered = all.filter((l) => {
@@ -4617,7 +5172,7 @@ var requireAuth = async (req, res, next) => {
     };
     next();
   } catch (error) {
-    console.error("Auth verification error:", error);
+    console.error("[Auth] Verification error:", extractDatabaseError(error));
     return res.status(401).json({ error: "Unauthorized: Authentication check failed" });
   }
 };
@@ -4669,7 +5224,6 @@ function createRateLimiter(options) {
 }
 
 // server.ts
-dotenv.config();
 var __filename = fileURLToPath(import.meta.url);
 var __dirname = path.dirname(__filename);
 var UPLOADS_DIR = path.resolve(__dirname, "uploads");
@@ -4876,7 +5430,9 @@ async function startServer() {
         driver: dbStatus.driver
       });
     } catch (error) {
-      res.status(500).json({ error: error.message || "Unable to verify auth status" });
+      const details = extractDatabaseError(error);
+      console.error("[Auth] /api/auth/status database error:", details);
+      res.status(500).json({ error: "Unable to verify authentication status." });
     }
   });
   app.post("/api/auth/setup", authLimiter, async (req, res) => {
@@ -4899,13 +5455,17 @@ async function startServer() {
       const passwordHash = hashPassword(password);
       const user = await setupInitialAdmin(email, displayName, passwordHash);
       const ipAddress = req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || "";
-      await logLoginAttempt({
-        userId: user.id,
-        email: user.email,
-        status: "setup_success",
-        ipAddress,
-        userAgent: req.headers["user-agent"] || ""
-      });
+      try {
+        await logLoginAttempt({
+          userId: user.id,
+          email: user.email,
+          status: "setup_success",
+          ipAddress,
+          userAgent: req.headers["user-agent"] || ""
+        });
+      } catch (logErr) {
+        console.warn("[Auth] Setup audit log warning:", extractDatabaseError(logErr));
+      }
       const token = createAuthToken({
         id: user.id,
         uid: user.uid,
@@ -4920,11 +5480,14 @@ async function startServer() {
           email: user.email,
           displayName: user.displayName,
           role: user.role,
+          permissions: Array.isArray(user.permissions) ? user.permissions : ["*"],
           isActive: user.isActive
         }
       });
     } catch (error) {
-      res.status(500).json({ error: error.message || "Initial admin setup failed." });
+      const details = extractDatabaseError(error);
+      console.error("[Auth] /api/auth/setup database error:", details);
+      res.status(500).json({ error: "Initial administrator setup failed." });
     }
   });
   app.post("/api/auth/login", authLimiter, async (req, res) => {
@@ -4938,33 +5501,45 @@ async function startServer() {
       }
       const user = await findUserByEmail(email);
       if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
-        await logLoginAttempt({
-          userId: user?.id ?? null,
-          email,
-          status: "failed_invalid_credentials",
-          ipAddress,
-          userAgent
-        });
+        try {
+          await logLoginAttempt({
+            userId: user?.id ?? null,
+            email,
+            status: "failed_invalid_credentials",
+            ipAddress,
+            userAgent
+          });
+        } catch (logErr) {
+          console.warn("[Auth] Login audit log warning:", extractDatabaseError(logErr));
+        }
         return res.status(401).json({ error: "Invalid email or password." });
       }
       if (!user.isActive) {
-        await logLoginAttempt({
-          userId: user.id,
-          email,
-          status: "failed_suspended",
-          ipAddress,
-          userAgent
-        });
+        try {
+          await logLoginAttempt({
+            userId: user.id,
+            email,
+            status: "failed_suspended",
+            ipAddress,
+            userAgent
+          });
+        } catch (logErr) {
+          console.warn("[Auth] Login audit log warning:", extractDatabaseError(logErr));
+        }
         return res.status(403).json({ error: "This administrator account is suspended." });
       }
       await touchLastLogin(user.id);
-      await logLoginAttempt({
-        userId: user.id,
-        email: user.email,
-        status: "success",
-        ipAddress,
-        userAgent
-      });
+      try {
+        await logLoginAttempt({
+          userId: user.id,
+          email: user.email,
+          status: "success",
+          ipAddress,
+          userAgent
+        });
+      } catch (logErr) {
+        console.warn("[Auth] Login audit log warning:", extractDatabaseError(logErr));
+      }
       const token = createAuthToken({
         id: user.id,
         uid: user.uid,
@@ -4979,11 +5554,14 @@ async function startServer() {
           email: user.email,
           displayName: user.displayName,
           role: user.role,
+          permissions: Array.isArray(user.permissions) ? user.permissions : [],
           isActive: user.isActive
         }
       });
     } catch (error) {
-      res.status(500).json({ error: error.message || "Sign-in failed." });
+      const details = extractDatabaseError(error);
+      console.error("[Auth] /api/auth/login database error:", details);
+      res.status(500).json({ error: "Authentication check failed due to a database error." });
     }
   });
   app.get("/api/auth/me", authLimiter, requireAuth, (req, res) => {
@@ -6669,26 +7247,34 @@ ${ext.description || ""}
         if (password && password.length < 8) {
           return res.status(400).json({ error: "Password must be at least 8 characters long." });
         }
-        const inserted = await db.insert(users).values({
-          uid: `user-${crypto4.randomUUID()}`,
+        const existing = await findUserByEmail(email);
+        if (existing) {
+          return res.status(409).json({ error: "A user with this email already exists." });
+        }
+        const permissions = Array.isArray(req.body?.permissions) ? req.body.permissions.map((p) => String(p)) : role === "super_admin" ? ["*"] : [];
+        const created = await createUserRecord({
           email,
           displayName,
           role,
-          permissions: role === "super_admin" ? ["*"] : [],
-          passwordHash: password ? hashPassword(password) : "",
-          isActive: true
-        }).returning({
-          id: users.id,
-          uid: users.uid,
-          email: users.email,
-          displayName: users.displayName,
-          role: users.role,
-          isActive: users.isActive,
-          createdAt: users.createdAt
+          permissions,
+          passwordHash: password ? hashPassword(password) : ""
         });
-        res.status(201).json({ user: inserted[0] });
+        res.status(201).json({
+          user: {
+            id: created.id,
+            uid: created.uid,
+            email: created.email,
+            displayName: created.displayName,
+            role: created.role,
+            permissions: Array.isArray(created.permissions) ? created.permissions : [],
+            isActive: created.isActive,
+            createdAt: created.createdAt
+          }
+        });
       } catch (error) {
-        res.status(500).json({ error: error.message || "Failed to add user" });
+        const details = extractDatabaseError(error);
+        console.error("[Users] Failed to create user:", details);
+        res.status(500).json({ error: "Failed to add user." });
       }
     }
   );
@@ -6699,26 +7285,40 @@ ${ext.description || ""}
     async (req, res) => {
       try {
         const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id <= 0) {
+          return res.status(400).json({ error: "Invalid user ID." });
+        }
         const body = req.body || {};
         const role = ["super_admin", "admin", "editor", "viewer"].includes(body.role) ? String(body.role) : void 0;
-        const updated = await db.update(users).set({
+        if (body.password && String(body.password).length < 8) {
+          return res.status(400).json({ error: "Password must be at least 8 characters long." });
+        }
+        const updated = await updateUserRecord(id, {
           ...role ? { role } : {},
           ...body.isActive !== void 0 ? { isActive: Boolean(body.isActive) } : {},
           ...body.displayName !== void 0 ? { displayName: String(body.displayName) } : {},
           ...body.password && String(body.password).length >= 8 ? { passwordHash: hashPassword(String(body.password)) } : {},
-          updatedAt: /* @__PURE__ */ new Date()
-        }).where(eq3(users.id, id)).returning({
-          id: users.id,
-          uid: users.uid,
-          email: users.email,
-          displayName: users.displayName,
-          role: users.role,
-          isActive: users.isActive,
-          createdAt: users.createdAt
+          ...Array.isArray(body.permissions) ? { permissions: body.permissions.map((p) => String(p)) } : {}
         });
-        res.json({ user: updated[0] });
+        if (!updated) {
+          return res.status(404).json({ error: "User not found." });
+        }
+        res.json({
+          user: {
+            id: updated.id,
+            uid: updated.uid,
+            email: updated.email,
+            displayName: updated.displayName,
+            role: updated.role,
+            permissions: Array.isArray(updated.permissions) ? updated.permissions : [],
+            isActive: updated.isActive,
+            createdAt: updated.createdAt
+          }
+        });
       } catch (error) {
-        res.status(500).json({ error: error.message || "Failed to update user permissions" });
+        const details = extractDatabaseError(error);
+        console.error("[Users] Failed to update user:", details);
+        res.status(500).json({ error: "Failed to update user permissions." });
       }
     }
   );

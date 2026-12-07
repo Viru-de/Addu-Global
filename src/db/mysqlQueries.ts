@@ -287,10 +287,140 @@ function mapBannerRow(r: RowDataPacket) {
 
 let mysqlSeedPromise: Promise<void> | null = null;
 
+let mysqlAuthSchemaVerified = false;
+
+export async function ensureMysqlAuthSchemaReady(): Promise<void> {
+  if (mysqlAuthSchemaVerified) return;
+
+  const existingCols = await mysqlQuery<RowDataPacket[]>(
+    `SELECT TABLE_NAME, COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME IN ('users', 'login_activity', 'gallery_images')`
+  );
+  const colsByTable = new Map<string, Set<string>>();
+  for (const row of existingCols) {
+    const tbl = String(row.TABLE_NAME).toLowerCase();
+    if (!colsByTable.has(tbl)) colsByTable.set(tbl, new Set());
+    colsByTable.get(tbl)!.add(String(row.COLUMN_NAME).toLowerCase());
+  }
+
+  const userCols = colsByTable.get('users');
+  const requiredUserCols = [
+    'id',
+    'uid',
+    'email',
+    'display_name',
+    'role',
+    'permissions',
+    'password_hash',
+    'is_active',
+    'last_login_at',
+  ];
+  const missingUserCols = userCols
+    ? requiredUserCols.filter((c) => !userCols.has(c))
+    : requiredUserCols;
+  const hasLoginActivity = colsByTable.has('login_activity');
+  const hasGalleryImages = colsByTable.has('gallery_images');
+
+  if (missingUserCols.length === 0 && hasLoginActivity && hasGalleryImages) {
+    mysqlAuthSchemaVerified = true;
+    return;
+  }
+
+  // Non-destructive verification: create missing tables and add any missing auth/gallery columns safely
+  if (!userCols) {
+    await mysqlExecute(`
+      CREATE TABLE IF NOT EXISTS users (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        uid VARCHAR(128) NOT NULL,
+        email VARCHAR(190) NOT NULL,
+        display_name VARCHAR(160) DEFAULT '',
+        role VARCHAR(40) NOT NULL DEFAULT 'viewer',
+        permissions JSON NOT NULL,
+        password_hash VARCHAR(255) DEFAULT '',
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        last_login_at TIMESTAMP NULL DEFAULT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_users_uid (uid),
+        UNIQUE KEY uq_users_email (email)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+  } else if (missingUserCols.length > 0) {
+    if (!userCols.has('display_name')) {
+      await mysqlExecute(`ALTER TABLE users ADD COLUMN display_name VARCHAR(160) DEFAULT ''`);
+    }
+    if (!userCols.has('role')) {
+      await mysqlExecute(`ALTER TABLE users ADD COLUMN role VARCHAR(40) NOT NULL DEFAULT 'viewer'`);
+    }
+    if (!userCols.has('permissions')) {
+      await mysqlExecute(`ALTER TABLE users ADD COLUMN permissions JSON NULL`);
+      await mysqlExecute(`UPDATE users SET permissions = JSON_ARRAY() WHERE permissions IS NULL`);
+    }
+    if (!userCols.has('password_hash')) {
+      await mysqlExecute(`ALTER TABLE users ADD COLUMN password_hash VARCHAR(255) DEFAULT ''`);
+    }
+    if (!userCols.has('is_active')) {
+      await mysqlExecute(`ALTER TABLE users ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1`);
+    }
+    if (!userCols.has('last_login_at')) {
+      await mysqlExecute(`ALTER TABLE users ADD COLUMN last_login_at TIMESTAMP NULL DEFAULT NULL`);
+    }
+  }
+
+  if (!hasLoginActivity) {
+    await mysqlExecute(`
+      CREATE TABLE IF NOT EXISTS login_activity (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        user_id INT UNSIGNED NULL,
+        email VARCHAR(190) NOT NULL,
+        status VARCHAR(40) NOT NULL DEFAULT 'success',
+        ip_address VARCHAR(64) DEFAULT '',
+        user_agent VARCHAR(255) DEFAULT '',
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY idx_login_activity_user (user_id),
+        KEY idx_login_activity_created (created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+  }
+
+  if (!hasGalleryImages) {
+    await mysqlExecute(`
+      CREATE TABLE IF NOT EXISTS gallery_images (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        title VARCHAR(190) NOT NULL,
+        description TEXT NULL,
+        category VARCHAR(120) NOT NULL DEFAULT 'Products',
+        file_name VARCHAR(255) NOT NULL,
+        file_path VARCHAR(512) NOT NULL,
+        image_url VARCHAR(512) NOT NULL,
+        alt_text VARCHAR(255) NOT NULL DEFAULT '',
+        file_size INT UNSIGNED NOT NULL DEFAULT 0,
+        mime_type VARCHAR(80) NOT NULL DEFAULT 'image/jpeg',
+        display_order INT NOT NULL DEFAULT 0,
+        status VARCHAR(32) NOT NULL DEFAULT 'Draft',
+        uploaded_by INT UNSIGNED NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY idx_gallery_images_status_order (status, display_order, id),
+        KEY idx_gallery_images_category (category),
+        KEY idx_gallery_images_uploaded_by (uploaded_by)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+  }
+
+  mysqlAuthSchemaVerified = true;
+}
+
 export async function mysqlEnsureSeeded(): Promise<void> {
   if (!mysqlSeedPromise) {
     mysqlSeedPromise = (async () => {
       try {
+        await ensureMysqlAuthSchemaReady();
         const existingCats = await mysqlQuery('SELECT id, slug, name FROM categories');
         const catMap = new Map<string, { id: number; name: string }>();
 
@@ -491,6 +621,7 @@ export async function mysqlGetBlogBySlug(slug: string, includeUnpublished = fals
 }
 
 export async function mysqlHasConfiguredAdmin(): Promise<boolean> {
+  await ensureMysqlAuthSchemaReady();
   const rows = await mysqlQuery(
     "SELECT id FROM users WHERE password_hash IS NOT NULL AND password_hash <> '' AND is_active = 1 LIMIT 1"
   );
@@ -498,12 +629,13 @@ export async function mysqlHasConfiguredAdmin(): Promise<boolean> {
 }
 
 export async function mysqlSetupInitialAdmin(email: string, displayName: string, passwordHash: string) {
+  await ensureMysqlAuthSchemaReady();
   const cleanEmail = email.trim().toLowerCase();
-  const existing = await mysqlQuery('SELECT * FROM users WHERE email = ? LIMIT 1', [cleanEmail]);
+  const existing = await mysqlQuery('SELECT * FROM users WHERE LOWER(email) = ? LIMIT 1', [cleanEmail]);
   if (existing.length > 0) {
     await mysqlExecute(
-      `UPDATE users SET display_name = ?, role = 'super_admin', password_hash = ?, is_active = 1, last_login_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      [displayName || existing[0].display_name || 'Administrator', passwordHash, existing[0].id]
+      `UPDATE users SET display_name = ?, role = 'super_admin', permissions = ?, password_hash = ?, is_active = 1, last_login_at = CURRENT_TIMESTAMP WHERE id = ?`,
+      [displayName || existing[0].display_name || 'Administrator', JSON.stringify(['*']), passwordHash, existing[0].id]
     );
     const reloaded = await mysqlQuery('SELECT * FROM users WHERE id = ? LIMIT 1', [existing[0].id]);
     return mapUserRow(reloaded[0]);
@@ -519,13 +651,63 @@ export async function mysqlSetupInitialAdmin(email: string, displayName: string,
 }
 
 export async function mysqlGetUserByEmail(email: string) {
-  const rows = await mysqlQuery('SELECT * FROM users WHERE email = ? LIMIT 1', [email.trim().toLowerCase()]);
+  await ensureMysqlAuthSchemaReady();
+  const rows = await mysqlQuery('SELECT * FROM users WHERE LOWER(email) = ? LIMIT 1', [email.trim().toLowerCase()]);
   return rows.length > 0 ? mapUserRow(rows[0]) : null;
 }
 
 export async function mysqlGetUserById(id: number) {
+  await ensureMysqlAuthSchemaReady();
   const rows = await mysqlQuery('SELECT * FROM users WHERE id = ? LIMIT 1', [id]);
   return rows.length > 0 ? mapUserRow(rows[0]) : null;
+}
+
+export async function mysqlCreateUser(input: {
+  email: string;
+  displayName: string;
+  role: string;
+  permissions: string[];
+  passwordHash: string;
+}) {
+  await ensureMysqlAuthSchemaReady();
+  const cleanEmail = input.email.trim().toLowerCase();
+  const uid = `user-${crypto.randomUUID()}`;
+  const res = await mysqlExecute(
+    `INSERT INTO users (uid, email, display_name, role, permissions, password_hash, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, 1)`,
+    [uid, cleanEmail, input.displayName, input.role, JSON.stringify(input.permissions), input.passwordHash]
+  );
+  const rows = await mysqlQuery('SELECT * FROM users WHERE id = ? LIMIT 1', [res.insertId]);
+  return mapUserRow(rows[0]);
+}
+
+export async function mysqlUpdateUser(
+  id: number,
+  input: Partial<{
+    role: string;
+    isActive: boolean;
+    displayName: string;
+    passwordHash: string;
+    permissions: string[];
+  }>
+) {
+  await ensureMysqlAuthSchemaReady();
+  const existing = await mysqlQuery('SELECT * FROM users WHERE id = ? LIMIT 1', [id]);
+  if (existing.length === 0) return null;
+  const cur = mapUserRow(existing[0]);
+  await mysqlExecute(
+    `UPDATE users SET role = ?, is_active = ?, display_name = ?, password_hash = ?, permissions = ? WHERE id = ?`,
+    [
+      input.role !== undefined ? input.role : cur.role,
+      input.isActive !== undefined ? (input.isActive ? 1 : 0) : (cur.isActive ? 1 : 0),
+      input.displayName !== undefined ? input.displayName : cur.displayName,
+      input.passwordHash !== undefined ? input.passwordHash : cur.passwordHash,
+      JSON.stringify(input.permissions !== undefined ? input.permissions : cur.permissions),
+      id,
+    ]
+  );
+  const rows = await mysqlQuery('SELECT * FROM users WHERE id = ? LIMIT 1', [id]);
+  return mapUserRow(rows[0]);
 }
 
 export async function mysqlUpdateLastLogin(userId: number) {

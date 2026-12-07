@@ -334,7 +334,10 @@ export async function getOrCreateUser(uid: string, email: string, displayName: s
       email: email.toLowerCase(),
       displayName,
       role: assignedRole,
+      permissions: assignedRole === 'super_admin' ? ['*'] : [],
+      passwordHash: '',
       isActive: true,
+      lastLoginAt: null,
       createdAt: new Date(),
       updatedAt: new Date(),
     };

@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import mysql from 'mysql2/promise';
 import type { Pool, PoolConnection, RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 
@@ -5,15 +6,18 @@ declare global {
   var _mysqlPool: Pool | undefined;
 }
 
+function getMysqlConfig() {
+  const host = (process.env.DB_HOST || process.env.MYSQL_HOST || '').trim();
+  const port = Number(process.env.DB_PORT || process.env.MYSQL_PORT || 3306);
+  const database = (process.env.DB_NAME || process.env.MYSQL_DATABASE || '').trim();
+  const user = (process.env.DB_USER || process.env.MYSQL_USER || '').trim();
+  const password = process.env.DB_PASSWORD ?? process.env.MYSQL_PASSWORD ?? '';
+  return { host, port, database, user, password };
+}
+
 export function isMysqlConfigured(): boolean {
-  return Boolean(
-    process.env.DB_HOST &&
-      process.env.DB_HOST.trim() !== '' &&
-      process.env.DB_NAME &&
-      process.env.DB_NAME.trim() !== '' &&
-      process.env.DB_USER &&
-      process.env.DB_USER.trim() !== ''
-  );
+  const cfg = getMysqlConfig();
+  return Boolean(cfg.host && cfg.database && cfg.user);
 }
 
 export function isPostgresConfigured(): boolean {
@@ -27,11 +31,35 @@ export function isPostgresConfigured(): boolean {
   );
 }
 
+export function extractDatabaseError(err: unknown): {
+  code?: string;
+  message: string;
+  detail?: string;
+  hint?: string;
+} {
+  let cur: any = err;
+  // Unwrap Drizzle/Node wrapper errors (.cause) to expose underlying pg/mysql2 driver error
+  for (let depth = 0; depth < 4 && cur?.cause; depth++) {
+    cur = cur.cause;
+  }
+  const code = typeof cur?.code === 'string' ? cur.code : undefined;
+  const message =
+    typeof cur?.sqlMessage === 'string'
+      ? cur.sqlMessage
+      : typeof cur?.message === 'string'
+        ? cur.message
+        : String(err || 'Unknown database error');
+  const detail = typeof cur?.detail === 'string' ? cur.detail : undefined;
+  const hint = typeof cur?.hint === 'string' ? cur.hint : undefined;
+  return { code, message, detail, hint };
+}
+
 let _mysqlProbeResult: boolean | null = null;
 let _mysqlProbePromise: Promise<boolean> | null = null;
 
 export function getMysqlPool(): Pool {
-  if (!isMysqlConfigured()) {
+  const cfg = getMysqlConfig();
+  if (!cfg.host || !cfg.database || !cfg.user) {
     throw new Error(
       'MySQL environment variables (DB_HOST, DB_NAME, DB_USER, DB_PASSWORD) are not configured.'
     );
@@ -39,12 +67,12 @@ export function getMysqlPool(): Pool {
 
   if (!global._mysqlPool) {
     global._mysqlPool = mysql.createPool({
-      host: process.env.DB_HOST,
-      port: Number(process.env.DB_PORT || 3306),
-      database: process.env.DB_NAME,
-      user: process.env.DB_USER,
-      password: process.env.DB_PASSWORD || '',
-      connectTimeout: 3000,
+      host: cfg.host,
+      port: cfg.port,
+      database: cfg.database,
+      user: cfg.user,
+      password: cfg.password,
+      connectTimeout: 5000,
       waitForConnections: true,
       connectionLimit: 10,
       maxIdle: 5,
@@ -64,6 +92,7 @@ export async function shouldUseMysql(): Promise<boolean> {
   if (_mysqlProbeResult !== null) return _mysqlProbeResult;
   if (_mysqlProbePromise) return _mysqlProbePromise;
 
+  const cfg = getMysqlConfig();
   _mysqlProbePromise = (async () => {
     try {
       const pool = getMysqlPool();
@@ -71,13 +100,18 @@ export async function shouldUseMysql(): Promise<boolean> {
       _mysqlProbeResult = true;
       return true;
     } catch (err: any) {
-      if (isPostgresConfigured()) {
+      const details = extractDatabaseError(err);
+      const isLocalLoopback = cfg.host === 'localhost' || cfg.host === '127.0.0.1';
+      if (isPostgresConfigured() && isLocalLoopback) {
         console.warn(
-          `[DB] MySQL (${process.env.DB_HOST}:${process.env.DB_PORT || 3306}) unreachable in preview sandbox (${err?.code || err?.message}); using Cloud SQL PostgreSQL.`
+          `[DB] MySQL (${cfg.host}:${cfg.port}) unreachable in sandbox (${details.code || details.message}); using PostgreSQL.`
         );
         _mysqlProbeResult = false;
         return false;
       }
+      console.error(
+        `[DB] MySQL connection check failed for ${cfg.host}:${cfg.port} (${details.code || 'ERR'}): ${details.message}`
+      );
       return true;
     } finally {
       _mysqlProbePromise = null;
