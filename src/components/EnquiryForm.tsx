@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Mail } from 'lucide-react';
 import { Product } from '../types/index.ts';
+import {
+  buildCompanyMailto,
+  buildWhatsAppUrl,
+  COMPANY_CONFIG,
+} from '../config/company.ts';
+import { WhatsAppIcon } from './WhatsAppButton.tsx';
 
 interface EnquiryFormProps {
   products: Product[];
@@ -8,6 +14,7 @@ interface EnquiryFormProps {
   defaultCountry?: string;
   source?: string;
   whatsappNumber?: string;
+  whatsappMessage?: string;
   compact?: boolean;
 }
 
@@ -29,7 +36,8 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({
   defaultProduct,
   defaultCountry = 'Dubai, UAE',
   source = 'website',
-  whatsappNumber = '919755848187',
+  whatsappNumber = COMPANY_CONFIG.whatsappNumber,
+  whatsappMessage = COMPANY_CONFIG.whatsappDefaultMessage,
   compact = false,
 }) => {
   const [fullName, setFullName] = useState('');
@@ -98,10 +106,8 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({
   };
 
   if (submitted) {
-    const waText = encodeURIComponent(
-      `Hello ADDU GLOBAL Export Desk,\nName: ${fullName}\nCompany: ${companyName || 'Direct Buyer'}\nCountry: ${country}\nProduct: ${productName}\nQuantity: ${requiredQuantity}\nPackaging: ${packagingPreference}`
-    );
-    const cleanWa = whatsappNumber.replace(/[^0-9]/g, '') || '919755848187';
+    const waText =
+      `Hello Addu Global Export Desk,\nName: ${fullName}\nCompany: ${companyName || 'Direct Buyer'}\nCountry: ${country}\nProduct: ${productName}\nQuantity: ${requiredQuantity}\nPackaging: ${packagingPreference}`;
 
     return (
       <div className="bg-white border border-[#0C2318]/12 rounded-[20px] p-8 text-center">
@@ -115,14 +121,21 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <a
-            href={`https://wa.me/${cleanWa}?text=${waText}`}
+            href={buildWhatsAppUrl(whatsappNumber, waText)}
             target="_blank"
             rel="noopener noreferrer"
-            className="dtbtn px-6 py-3 text-sm font-medium gap-3"
+            className="px-6 py-3 rounded-[45px] bg-[#25D366] hover:bg-[#1EBE57] text-white text-sm font-semibold inline-flex items-center gap-2.5 transition-colors shadow-sm"
           >
+            <WhatsAppIcon className="w-4 h-4 shrink-0" />
             <span>Continue on WhatsApp</span>
-            <span className="w-px h-4 bg-white/60" aria-hidden="true" />
             <ArrowRight className="w-4 h-4" />
+          </a>
+          <a
+            href={buildCompanyMailto(`Export Enquiry – ${productName}`)}
+            className="px-5 py-3 rounded-[45px] border border-[#0B4654]/25 text-[#0B4654] text-sm font-medium hover:border-[#FF6D45] hover:text-[#FF6D45] transition-colors inline-flex items-center gap-2"
+          >
+            <Mail className="w-4 h-4 text-[#FF6D45]" />
+            <span>{COMPANY_CONFIG.officialEmail}</span>
           </a>
           <button
             type="button"
@@ -286,15 +299,32 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({
         />
       </div>
 
-      <button
-        type="submit"
-        disabled={submitting}
-        className="dtbtn w-full py-4 px-7 text-base font-medium gap-3 disabled:opacity-60 cursor-pointer"
-      >
-        <span>{submitting ? 'Sending Enquiry...' : 'Submit Consultation Request'}</span>
-        <span className="w-px h-4 bg-white/60" aria-hidden="true" />
-        <ArrowRight className="w-4 h-4" />
-      </button>
+      <div className="flex flex-col sm:flex-row gap-3">
+        <button
+          type="submit"
+          disabled={submitting}
+          className="dtbtn flex-1 py-4 px-7 text-base font-medium gap-3 disabled:opacity-60 cursor-pointer justify-center"
+        >
+          <span>{submitting ? 'Sending Enquiry...' : 'Submit Consultation Request'}</span>
+          <span className="w-px h-4 bg-white/60" aria-hidden="true" />
+          <ArrowRight className="w-4 h-4" />
+        </button>
+
+        <a
+          href={buildWhatsAppUrl(
+            whatsappNumber,
+            defaultProduct
+              ? `Hello Addu Global, I am interested in exporting ${defaultProduct.name}. Please share more details.`
+              : whatsappMessage
+          )}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="py-4 px-6 rounded-[45px] bg-[#25D366] hover:bg-[#1EBE57] text-white text-sm sm:text-base font-semibold inline-flex items-center justify-center gap-2.5 transition-colors shadow-sm whitespace-nowrap"
+        >
+          <WhatsAppIcon className="w-5 h-5 shrink-0" />
+          <span>Chat on WhatsApp</span>
+        </a>
+      </div>
     </form>
   );
 };

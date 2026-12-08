@@ -1,7 +1,11 @@
 import crypto from 'crypto';
 import type { RowDataPacket } from 'mysql2/promise';
 import { mysqlExecute, mysqlQuery, withMysqlTransaction } from './mysql.ts';
+import { resolveCompanyEmail } from '../config/company.ts';
 import {
+  DEFAULT_FRUIT_IMAGE,
+  DEFAULT_VEGETABLE_IMAGE,
+  LEGACY_SHARED_PRODUCT_IMAGES,
   SEED_BLOGS,
   SEED_CATEGORIES,
   SEED_GALLERY,
@@ -438,7 +442,9 @@ export async function mysqlEnsureSeeded(): Promise<void> {
           for (const c of existingCats) catMap.set(String(c.slug), { id: Number(c.id), name: String(c.name) });
         }
 
-        const existingProds = await mysqlQuery('SELECT id, slug FROM products LIMIT 1');
+        const existingProds = await mysqlQuery(
+          'SELECT id, slug, primary_image, gallery_images FROM products'
+        );
         if (existingProds.length === 0) {
           for (const p of SEED_PRODUCTS) {
             const cat = catMap.get(p.categorySlug);
@@ -478,6 +484,43 @@ export async function mysqlEnsureSeeded(): Promise<void> {
                 `/products/${p.slug}`,
               ]
             );
+          }
+        } else {
+          // Upgrade any existing products still using botanical placeholders or shared collage photos
+          const seedBySlug = new Map(SEED_PRODUCTS.map((sp) => [sp.slug, sp]));
+          for (const existing of existingProds) {
+            const seedMatch = seedBySlug.get(String(existing.slug));
+            if (!seedMatch) continue;
+            const curPrimary = String(existing.primary_image || '').trim();
+            const needsPrimaryUpgrade =
+              !curPrimary ||
+              curPrimary.startsWith('botanical:') ||
+              LEGACY_SHARED_PRODUCT_IMAGES.has(curPrimary);
+            const curGallery = parseJsonField<string[]>(existing.gallery_images, []);
+            const hasLegacyGallery = curGallery.some(
+              (img) => !img || img.startsWith('botanical:') || LEGACY_SHARED_PRODUCT_IMAGES.has(img)
+            );
+            if (needsPrimaryUpgrade || hasLegacyGallery) {
+              const cleanedGallery = needsPrimaryUpgrade
+                ? seedMatch.galleryImages
+                : curGallery.filter(
+                    (img) =>
+                      Boolean(img) &&
+                      !img.startsWith('botanical:') &&
+                      !LEGACY_SHARED_PRODUCT_IMAGES.has(img)
+                  );
+              await mysqlExecute(
+                `UPDATE products
+                 SET primary_image = ?, gallery_images = ?, image_alt = COALESCE(NULLIF(?, ''), image_alt)
+                 WHERE id = ?`,
+                [
+                  needsPrimaryUpgrade ? seedMatch.primaryImage : curPrimary,
+                  JSON.stringify(cleanedGallery.length > 0 ? cleanedGallery : seedMatch.galleryImages),
+                  needsPrimaryUpgrade ? seedMatch.imageAlt : '',
+                  Number(existing.id),
+                ]
+              );
+            }
           }
         }
 
@@ -547,14 +590,28 @@ export async function mysqlEnsureSeeded(): Promise<void> {
           }
         }
 
-        const existingSettings = await mysqlQuery('SELECT section_key FROM site_settings');
-        const keys = new Set(existingSettings.map((s) => String(s.section_key)));
+        const existingSettings = await mysqlQuery('SELECT section_key, data FROM site_settings');
+        const settingsMap = new Map(
+          existingSettings.map((s) => [
+            String(s.section_key),
+            parseJsonField<Record<string, unknown>>(s.data, {}),
+          ])
+        );
         for (const [k, v] of Object.entries(SEED_SITE_SETTINGS)) {
-          if (!keys.has(k)) {
+          if (!settingsMap.has(k)) {
             await mysqlExecute(
               'INSERT IGNORE INTO site_settings (section_key, data) VALUES (?, ?)',
               [k, JSON.stringify(v)]
             );
+          } else if (k === 'contact') {
+            const cur = settingsMap.get('contact') || {};
+            const resolvedEmail = resolveCompanyEmail(cur.email);
+            if (cur.email !== resolvedEmail) {
+              await mysqlExecute(
+                'UPDATE site_settings SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE section_key = ?',
+                [JSON.stringify({ ...v, ...cur, email: resolvedEmail }), 'contact']
+              );
+            }
           }
         }
       } catch (err) {
@@ -1355,7 +1412,10 @@ export async function mysqlCreateProduct(p: Record<string, any>, uniqueSlug: str
       String(p.status || (p.isPublished !== false ? 'Active' : 'Draft')),
       p.showPrice ? 1 : 0,
       String(p.priceText || ''),
-      String(p.primaryImage || `botanical:${uniqueSlug}`),
+      String(
+        p.primaryImage ||
+          (p.type === 'vegetable' ? DEFAULT_VEGETABLE_IMAGE : DEFAULT_FRUIT_IMAGE)
+      ),
       JSON.stringify(Array.isArray(p.galleryImages) ? p.galleryImages : []),
       String(p.imageAlt || `${p.name} export from India`),
       p.isPublished !== undefined ? (p.isPublished ? 1 : 0) : 1,
@@ -1559,4 +1619,61 @@ export async function mysqlReorderGalleryImages(items: Array<{ id: number; displ
       item.id,
     ]);
   }
+}
+
+export async function mysqlReorderProducts(items: Array<{ id: number; sortOrder: number }>) {
+  for (const item of items) {
+    await mysqlExecute('UPDATE products SET sort_order = ? WHERE id = ?', [
+      item.sortOrder,
+      item.id,
+    ]);
+  }
+}
+
+export async function mysqlCreateMediaAsset(input: {
+  filename: string;
+  url: string;
+  mimeType: string;
+  sizeBytes: number;
+  altText: string;
+}) {
+  const res = await mysqlExecute(
+    `INSERT INTO media_assets (filename, url, mime_type, size_bytes, alt_text)
+     VALUES (?, ?, ?, ?, ?)`,
+    [input.filename, input.url, input.mimeType, input.sizeBytes, input.altText]
+  );
+  const rows = await mysqlQuery('SELECT * FROM media_assets WHERE id = ? LIMIT 1', [res.insertId]);
+  const r = rows[0];
+  return {
+    id: Number(r.id),
+    filename: String(r.filename),
+    url: String(r.url),
+    mimeType: String(r.mime_type),
+    sizeBytes: Number(r.size_bytes),
+    altText: r.alt_text ? String(r.alt_text) : '',
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+  };
+}
+
+export async function mysqlGetMediaAssetById(id: number) {
+  const rows = await mysqlQuery('SELECT * FROM media_assets WHERE id = ? LIMIT 1', [id]);
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  return {
+    id: Number(r.id),
+    filename: String(r.filename),
+    url: String(r.url),
+    mimeType: String(r.mime_type),
+    sizeBytes: Number(r.size_bytes),
+    altText: r.alt_text ? String(r.alt_text) : '',
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+  };
+}
+
+export async function mysqlDeleteMediaAsset(id: number) {
+  await mysqlExecute('DELETE FROM media_assets WHERE id = ?', [id]);
+}
+
+export async function mysqlDeleteMediaAssetByUrl(url: string) {
+  await mysqlExecute('DELETE FROM media_assets WHERE url = ?', [url]);
 }

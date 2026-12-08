@@ -506,6 +506,33 @@ import { asc as asc2, desc as desc2, eq as eq2, ilike, or, sql as sql2 } from "d
 // src/db/queries.ts
 import { asc, desc, eq, sql } from "drizzle-orm";
 
+// src/config/company.ts
+var COMPANY_CONFIG = {
+  companyName: "ADDU GLOBAL",
+  tagline: "Freshness Beyond Borders.",
+  supportingTagline: "Connecting India's Finest Harvests to Global Markets.",
+  officialEmail: "info@adduglobal.com",
+  mailtoHref: "mailto:info@adduglobal.com",
+  phone: "+91 97558 48187",
+  whatsappNumber: "919755848187",
+  whatsappDefaultMessage: "Hello Addu Global, I am interested in your export products. Please share more details.",
+  locationTitle: "Risali, Chhattisgarh, India",
+  addressLine: "Risali, Chhattisgarh, India",
+  websiteUrl: "https://adduglobal.com"
+};
+var LEGACY_EMAIL_PREFIXES = /* @__PURE__ */ new Set(["exports", "whatsapp-lead"]);
+function resolveCompanyEmail(configuredEmail) {
+  const clean = typeof configuredEmail === "string" ? configuredEmail.trim() : "";
+  if (!clean) {
+    return COMPANY_CONFIG.officialEmail;
+  }
+  const [localPart = "", domainPart = ""] = clean.toLowerCase().split("@");
+  if (domainPart === "adduglobal.com" && LEGACY_EMAIL_PREFIXES.has(localPart)) {
+    return COMPANY_CONFIG.officialEmail;
+  }
+  return clean;
+}
+
 // src/db/seedData.ts
 var HERO_BANNER_DESKTOP_IMAGE = "/src/assets/images/addu_hero_export_showcase_1796299843448.jpg";
 var HERO_BANNER_MOBILE_IMAGE = "/src/assets/images/addu_hero_mobile_clean_1796299866916.jpg";
@@ -520,6 +547,37 @@ var VEG_STUDIO_IMAGE = "/src/assets/images/veg_onion_chilli_ginger_1796296871655
 var GALLERY_VEG_IMAGE = "/src/assets/images/gallery_vegetable_grading_1796298158363.jpg";
 var PROCESS_CARGO_IMAGE = "/src/assets/images/process_coldchain_cargo_1796298157239.jpg";
 var MISSION_ORCHARD_IMAGE = "/src/assets/images/mission_orchard_harvest_1796298157393.jpg";
+var POMEGRANATE_IMAGE = "/src/assets/images/product_bhagwa_pomegranate_1796727634636.jpg";
+var GRAPES_IMAGE = "/src/assets/images/product_table_grapes_1796727635291.jpg";
+var ONION_IMAGE = "/src/assets/images/product_nashik_onion_1796727633992.jpg";
+var CHILLI_IMAGE = "/src/assets/images/product_green_chilli_1796727636467.jpg";
+var GINGER_IMAGE = "/src/assets/images/product_fresh_ginger_1796727636212.jpg";
+var OKRA_IMAGE = "/src/assets/images/product_green_okra_1796727636319.jpg";
+var BANANA_IMAGE = "/src/assets/images/products/indian-cavendish-banana.jpg";
+var APPLE_IMAGE = "/src/assets/images/products/indian-apple.jpg";
+var ORANGE_IMAGE = "/src/assets/images/products/indian-nagpur-orange.jpg";
+var PAPAYA_IMAGE = "/src/assets/images/products/indian-papaya.jpg";
+var WATERMELON_IMAGE = "/src/assets/images/products/indian-watermelon.jpg";
+var GUAVA_IMAGE = "/src/assets/images/products/indian-guava.jpg";
+var PINEAPPLE_IMAGE = "/src/assets/images/products/indian-pineapple.jpg";
+var LEMON_IMAGE = "/src/assets/images/products/indian-lemon.jpg";
+var SWEET_LIME_IMAGE = "/src/assets/images/products/indian-sweet-lime.jpg";
+var POTATO_IMAGE = "/src/assets/images/products/indian-potato-export.jpg";
+var TOMATO_IMAGE = "/src/assets/images/products/indian-tomato-export.jpg";
+var GARLIC_IMAGE = "/src/assets/images/products/indian-garlic-export.jpg";
+var GREEN_PEAS_IMAGE = "/src/assets/images/products/indian-green-peas.jpg";
+var CAULIFLOWER_IMAGE = "/src/assets/images/products/indian-cauliflower.jpg";
+var CABBAGE_IMAGE = "/src/assets/images/products/indian-cabbage.jpg";
+var CARROT_IMAGE = "/src/assets/images/products/indian-carrot.jpg";
+var CAPSICUM_IMAGE = "/src/assets/images/products/indian-capsicum.jpg";
+var CUCUMBER_IMAGE = "/src/assets/images/products/indian-cucumber.jpg";
+var DRUMSTICK_IMAGE = "/src/assets/images/products/indian-drumstick-moringa.jpg";
+var DEFAULT_FRUIT_IMAGE = MANGO_IMAGE;
+var DEFAULT_VEGETABLE_IMAGE = HERO_PRODUCE_IMAGE;
+var LEGACY_SHARED_PRODUCT_IMAGES = /* @__PURE__ */ new Set([
+  POMEGRANATE_GRAPES_IMAGE,
+  VEG_STUDIO_IMAGE
+]);
 var SEED_CATEGORIES = [
   // 6 Fruit Categories
   {
@@ -706,8 +764,8 @@ var SEED_PRODUCTS = [
       "Brix Level": "14\xB0 \u2013 16\xB0 Brix"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: POMEGRANATE_GRAPES_IMAGE,
-    galleryImages: [POMEGRANATE_GRAPES_IMAGE, PACKAGING_IMAGE],
+    primaryImage: POMEGRANATE_IMAGE,
+    galleryImages: [POMEGRANATE_IMAGE, PACKAGING_IMAGE],
     imageAlt: "Fresh ruby-red Indian Bhagwa pomegranate cut open showing crimson arils",
     isFeatured: true,
     sortOrder: 2,
@@ -736,9 +794,9 @@ var SEED_PRODUCTS = [
       "Packaging Note": "SO2 pad lined for extended transit"
     },
     availabilityStatus: "In Season",
-    primaryImage: POMEGRANATE_GRAPES_IMAGE,
-    galleryImages: [POMEGRANATE_GRAPES_IMAGE, HERO_IMAGE],
-    imageAlt: "Fresh green Thompson seedless Indian table grapes on travertine surface",
+    primaryImage: GRAPES_IMAGE,
+    galleryImages: [GRAPES_IMAGE, HERO_IMAGE],
+    imageAlt: "Fresh green Thompson seedless Indian table grapes on wooden table",
     isFeatured: true,
     sortOrder: 3,
     seoTitle: "Indian Thompson Seedless Grapes Exporter | Addu Global",
@@ -766,8 +824,8 @@ var SEED_PRODUCTS = [
       "Calibration": "39 \u2013 46 grade"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: "botanical:banana",
-    galleryImages: [HERO_IMAGE],
+    primaryImage: BANANA_IMAGE,
+    galleryImages: [BANANA_IMAGE],
     imageAlt: "Fresh Indian G9 Cavendish export bananas",
     isFeatured: true,
     sortOrder: 4,
@@ -795,8 +853,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Reefer Container & Air Freight"
     },
     availabilityStatus: "Seasonal Pre-Order",
-    primaryImage: "botanical:apple",
-    galleryImages: [],
+    primaryImage: APPLE_IMAGE,
+    galleryImages: [APPLE_IMAGE],
     imageAlt: "Fresh red Indian apples from mountain orchards",
     isFeatured: false,
     sortOrder: 5,
@@ -824,8 +882,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Reefer Sea & Air Freight"
     },
     availabilityStatus: "In Season",
-    primaryImage: "botanical:orange",
-    galleryImages: [],
+    primaryImage: ORANGE_IMAGE,
+    galleryImages: [ORANGE_IMAGE],
     imageAlt: "Fresh Nagpur mandarin oranges from central India",
     isFeatured: false,
     sortOrder: 6,
@@ -853,8 +911,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Air Freight"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: "botanical:papaya",
-    galleryImages: [],
+    primaryImage: PAPAYA_IMAGE,
+    galleryImages: [PAPAYA_IMAGE],
     imageAlt: "Fresh Indian Red Lady papaya fruit",
     isFeatured: false,
     sortOrder: 7,
@@ -882,8 +940,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Reefer Sea Container"
     },
     availabilityStatus: "In Season",
-    primaryImage: "botanical:watermelon",
-    galleryImages: [],
+    primaryImage: WATERMELON_IMAGE,
+    galleryImages: [WATERMELON_IMAGE],
     imageAlt: "Fresh Indian striped and dark green export watermelon",
     isFeatured: false,
     sortOrder: 8,
@@ -911,8 +969,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Air Freight"
     },
     availabilityStatus: "In Season",
-    primaryImage: "botanical:guava",
-    galleryImages: [],
+    primaryImage: GUAVA_IMAGE,
+    galleryImages: [GUAVA_IMAGE],
     imageAlt: "Fresh Indian white and pink guava fruits",
     isFeatured: false,
     sortOrder: 9,
@@ -940,8 +998,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Air Freight & Reefer Container"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: "botanical:pineapple",
-    galleryImages: [],
+    primaryImage: PINEAPPLE_IMAGE,
+    galleryImages: [PINEAPPLE_IMAGE],
     imageAlt: "Fresh golden Indian pineapples with green crown",
     isFeatured: false,
     sortOrder: 10,
@@ -969,8 +1027,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Air & Sea Reefer"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: "botanical:lemon",
-    galleryImages: [],
+    primaryImage: LEMON_IMAGE,
+    galleryImages: [LEMON_IMAGE],
     imageAlt: "Fresh Indian Kagzi lemons",
     isFeatured: false,
     sortOrder: 11,
@@ -998,8 +1056,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Reefer Sea & Air Freight"
     },
     availabilityStatus: "In Season",
-    primaryImage: "botanical:sweet-lime",
-    galleryImages: [],
+    primaryImage: SWEET_LIME_IMAGE,
+    galleryImages: [SWEET_LIME_IMAGE],
     imageAlt: "Fresh Indian Mosambi sweet limes",
     isFeatured: false,
     sortOrder: 12,
@@ -1029,8 +1087,8 @@ var SEED_PRODUCTS = [
       "Curing": "Well-cured, dry neck, tight skin"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: VEG_STUDIO_IMAGE,
-    galleryImages: [VEG_STUDIO_IMAGE, PACKAGING_IMAGE],
+    primaryImage: ONION_IMAGE,
+    galleryImages: [ONION_IMAGE, GALLERY_VEG_IMAGE],
     imageAlt: "Fresh cured Indian Nashik red onions for wholesale export",
     isFeatured: true,
     sortOrder: 1,
@@ -1058,8 +1116,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Reefer Sea Container"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: "botanical:potato",
-    galleryImages: [],
+    primaryImage: POTATO_IMAGE,
+    galleryImages: [POTATO_IMAGE],
     imageAlt: "Fresh Indian table potatoes graded for export",
     isFeatured: false,
     sortOrder: 2,
@@ -1086,8 +1144,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Air Freight & Regional Reefer"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: "botanical:tomato",
-    galleryImages: [HERO_IMAGE],
+    primaryImage: TOMATO_IMAGE,
+    galleryImages: [TOMATO_IMAGE],
     imageAlt: "Fresh crimson Indian tomatoes",
     isFeatured: false,
     sortOrder: 3,
@@ -1115,8 +1173,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Air Freight"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: VEG_STUDIO_IMAGE,
-    galleryImages: [VEG_STUDIO_IMAGE, HERO_IMAGE],
+    primaryImage: CHILLI_IMAGE,
+    galleryImages: [CHILLI_IMAGE, PACKAGING_IMAGE],
     imageAlt: "Fresh glossy Indian G4 green chillies",
     isFeatured: true,
     sortOrder: 4,
@@ -1143,8 +1201,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Air Freight & Reefer Container"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: VEG_STUDIO_IMAGE,
-    galleryImages: [VEG_STUDIO_IMAGE],
+    primaryImage: GINGER_IMAGE,
+    galleryImages: [GINGER_IMAGE, GALLERY_VEG_IMAGE],
     imageAlt: "Fresh aromatic Indian ginger rhizomes",
     isFeatured: true,
     sortOrder: 5,
@@ -1172,8 +1230,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Sea Container & Air Freight"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: "botanical:garlic",
-    galleryImages: [],
+    primaryImage: GARLIC_IMAGE,
+    galleryImages: [GARLIC_IMAGE],
     imageAlt: "Fresh cured Indian garlic bulbs",
     isFeatured: false,
     sortOrder: 6,
@@ -1201,8 +1259,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Air Freight"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: VEG_STUDIO_IMAGE,
-    galleryImages: [VEG_STUDIO_IMAGE],
+    primaryImage: OKRA_IMAGE,
+    galleryImages: [OKRA_IMAGE, GALLERY_VEG_IMAGE],
     imageAlt: "Fresh tender Indian green okra pods",
     isFeatured: true,
     sortOrder: 7,
@@ -1229,8 +1287,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Air Freight"
     },
     availabilityStatus: "Seasonal Pre-Order",
-    primaryImage: "botanical:peas",
-    galleryImages: [],
+    primaryImage: GREEN_PEAS_IMAGE,
+    galleryImages: [GREEN_PEAS_IMAGE],
     imageAlt: "Fresh sweet Indian green peas in pods",
     isFeatured: false,
     sortOrder: 8,
@@ -1258,8 +1316,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Air Freight"
     },
     availabilityStatus: "In Season",
-    primaryImage: "botanical:cauliflower",
-    galleryImages: [],
+    primaryImage: CAULIFLOWER_IMAGE,
+    galleryImages: [CAULIFLOWER_IMAGE],
     imageAlt: "Fresh compact white Indian cauliflower heads",
     isFeatured: false,
     sortOrder: 9,
@@ -1287,8 +1345,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Reefer Sea & Air Freight"
     },
     availabilityStatus: "In Season",
-    primaryImage: "botanical:cabbage",
-    galleryImages: [],
+    primaryImage: CABBAGE_IMAGE,
+    galleryImages: [CABBAGE_IMAGE],
     imageAlt: "Fresh crisp Indian green cabbage",
     isFeatured: false,
     sortOrder: 10,
@@ -1315,8 +1373,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Air & Reefer Sea Freight"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: "botanical:carrot",
-    galleryImages: [],
+    primaryImage: CARROT_IMAGE,
+    galleryImages: [CARROT_IMAGE],
     imageAlt: "Fresh washed Indian orange carrots",
     isFeatured: false,
     sortOrder: 11,
@@ -1344,8 +1402,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Air Freight"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: "botanical:capsicum",
-    galleryImages: [],
+    primaryImage: CAPSICUM_IMAGE,
+    galleryImages: [CAPSICUM_IMAGE],
     imageAlt: "Fresh glossy Indian green, red, and yellow capsicum bell peppers",
     isFeatured: false,
     sortOrder: 12,
@@ -1372,8 +1430,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Air Freight"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: "botanical:cucumber",
-    galleryImages: [],
+    primaryImage: CUCUMBER_IMAGE,
+    galleryImages: [CUCUMBER_IMAGE],
     imageAlt: "Fresh crisp Indian green cucumbers",
     isFeatured: false,
     sortOrder: 13,
@@ -1401,8 +1459,8 @@ var SEED_PRODUCTS = [
       "Transit Mode": "Air Freight"
     },
     availabilityStatus: "Year-Round",
-    primaryImage: "botanical:drumstick",
-    galleryImages: [],
+    primaryImage: DRUMSTICK_IMAGE,
+    galleryImages: [DRUMSTICK_IMAGE],
     imageAlt: "Fresh Indian PKM-1 moringa drumsticks",
     isFeatured: false,
     sortOrder: 14,
@@ -1902,7 +1960,7 @@ var SEED_SITE_SETTINGS = {
     locationTitle: "Risali, Chhattisgarh, India",
     addressLine: "Risali, Chhattisgarh, India",
     phone: "+91 97558 48187",
-    email: "exports@adduglobal.com",
+    email: COMPANY_CONFIG.officialEmail,
     whatsappNumber: "919755848187",
     businessHours: "Monday \u2013 Saturday \xB7 09:00 AM \u2013 07:00 PM IST",
     latitude: 21.1865,
@@ -1915,9 +1973,8 @@ var SEED_SITE_SETTINGS = {
   whatsapp: {
     enabled: true,
     businessName: "ADDU GLOBAL Export Desk",
-    whatsappNumber: "919755848187",
-    greeting: 'Welcome to ADDU GLOBAL ("Freshness Beyond Borders."). Ask about our fresh Indian fruits, vegetables, export packaging, or share your wholesale requirement.',
-    cloudApiEnabled: false
+    whatsappNumber: COMPANY_CONFIG.whatsappNumber,
+    defaultMessage: COMPANY_CONFIG.whatsappDefaultMessage
   },
   seo: {
     siteTitle: "ADDU GLOBAL \u2013 Freshness Beyond Borders. | Indian Fresh Produce Exporter",
@@ -2113,7 +2170,13 @@ async function ensureDatabaseSeeded() {
             catMap.set(c.slug, { id: c.id, name: c.name });
           }
         }
-        const existingProds = await db.select({ id: products.id, slug: products.slug, name: products.name }).from(products);
+        const existingProds = await db.select({
+          id: products.id,
+          slug: products.slug,
+          name: products.name,
+          primaryImage: products.primaryImage,
+          galleryImages: products.galleryImages
+        }).from(products);
         if (existingProds.length === 0) {
           const productRows = SEED_PRODUCTS.map((p) => {
             const cat = catMap.get(p.categorySlug);
@@ -2201,6 +2264,28 @@ async function ensureDatabaseSeeded() {
               updatedAt: /* @__PURE__ */ new Date()
             }).where(eq(products.id, combinedMango.id));
           }
+          const seedBySlug = new Map(SEED_PRODUCTS.map((sp) => [sp.slug, sp]));
+          for (const existing of existingProds) {
+            const seedMatch = seedBySlug.get(existing.slug);
+            if (!seedMatch) continue;
+            const curPrimary = String(existing.primaryImage || "").trim();
+            const needsPrimaryUpgrade = !curPrimary || curPrimary.startsWith("botanical:") || LEGACY_SHARED_PRODUCT_IMAGES.has(curPrimary);
+            const curGallery = Array.isArray(existing.galleryImages) ? existing.galleryImages : [];
+            const hasLegacyGallery = curGallery.some(
+              (img) => !img || img.startsWith("botanical:") || LEGACY_SHARED_PRODUCT_IMAGES.has(img)
+            );
+            if (needsPrimaryUpgrade || hasLegacyGallery) {
+              const cleanedGallery = needsPrimaryUpgrade ? seedMatch.galleryImages : curGallery.filter(
+                (img) => Boolean(img) && !img.startsWith("botanical:") && !LEGACY_SHARED_PRODUCT_IMAGES.has(img)
+              );
+              await db.update(products).set({
+                primaryImage: needsPrimaryUpgrade ? seedMatch.primaryImage : curPrimary,
+                galleryImages: cleanedGallery.length > 0 ? cleanedGallery : seedMatch.galleryImages,
+                ...needsPrimaryUpgrade ? { imageAlt: seedMatch.imageAlt } : {},
+                updatedAt: /* @__PURE__ */ new Date()
+              }).where(eq(products.id, existing.id));
+            }
+          }
         }
         const existingBlogs = await db.select({ slug: blogs.slug }).from(blogs);
         const existingBlogSlugs = new Set(existingBlogs.map((b) => b.slug));
@@ -2223,28 +2308,38 @@ async function ensureDatabaseSeeded() {
             await db.insert(siteSettings).values({ sectionKey: key, data: value }).onConflictDoNothing();
           } else if (key === "contact") {
             const cur = existingMap.get("contact") || {};
-            if (cur.phone === "+91 90000 00000" || cur.whatsappNumber === "919000000000") {
+            const needsPhoneUpgrade = cur.phone === "+91 90000 00000" || cur.whatsappNumber === "919000000000";
+            const resolvedEmail = resolveCompanyEmail(cur.email);
+            const needsEmailUpgrade = cur.email !== resolvedEmail;
+            if (needsPhoneUpgrade || needsEmailUpgrade) {
               await db.update(siteSettings).set({
                 data: {
                   ...value,
                   ...cur,
-                  companyName: "ADDU GLOBAL",
-                  tagline: "Freshness Beyond Borders.",
-                  supportingTagline: "Connecting India's Finest Harvests to Global Markets.",
-                  phone: "+91 97558 48187",
-                  whatsappNumber: "919755848187"
+                  ...needsPhoneUpgrade ? {
+                    companyName: COMPANY_CONFIG.companyName,
+                    tagline: COMPANY_CONFIG.tagline,
+                    supportingTagline: COMPANY_CONFIG.supportingTagline,
+                    phone: COMPANY_CONFIG.phone,
+                    whatsappNumber: COMPANY_CONFIG.whatsappNumber
+                  } : {},
+                  email: resolvedEmail
                 },
                 updatedAt: /* @__PURE__ */ new Date()
               }).where(eq(siteSettings.sectionKey, "contact"));
             }
           } else if (key === "whatsapp") {
             const cur = existingMap.get("whatsapp") || {};
-            if (cur.whatsappNumber === "919000000000") {
+            if (cur.whatsappNumber === "919000000000" || "cloudApiEnabled" in cur || !cur.defaultMessage) {
+              const cleaned = { ...cur };
+              delete cleaned.cloudApiEnabled;
+              delete cleaned.greeting;
               await db.update(siteSettings).set({
                 data: {
                   ...value,
-                  ...cur,
-                  whatsappNumber: "919755848187"
+                  ...cleaned,
+                  whatsappNumber: cur.whatsappNumber && cur.whatsappNumber !== "919000000000" ? cur.whatsappNumber : COMPANY_CONFIG.whatsappNumber,
+                  defaultMessage: typeof cur.defaultMessage === "string" && cur.defaultMessage.trim() ? cur.defaultMessage : COMPANY_CONFIG.whatsappDefaultMessage
                 },
                 updatedAt: /* @__PURE__ */ new Date()
               }).where(eq(siteSettings.sectionKey, "whatsapp"));
@@ -2839,84 +2934,118 @@ var mysqlSeedPromise = null;
 var mysqlAuthSchemaVerified = false;
 async function ensureMysqlAuthSchemaReady() {
   if (mysqlAuthSchemaVerified) return;
-  await mysqlExecute(`
-    CREATE TABLE IF NOT EXISTS users (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-      uid VARCHAR(128) NOT NULL,
-      email VARCHAR(190) NOT NULL,
-      display_name VARCHAR(160) DEFAULT '',
-      role VARCHAR(40) NOT NULL DEFAULT 'viewer',
-      permissions JSON NOT NULL,
-      password_hash VARCHAR(255) DEFAULT '',
-      is_active TINYINT(1) NOT NULL DEFAULT 1,
-      last_login_at TIMESTAMP NULL DEFAULT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      PRIMARY KEY (id),
-      UNIQUE KEY uq_users_uid (uid),
-      UNIQUE KEY uq_users_email (email)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
-  const cols = await mysqlQuery(
-    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'`
+  const existingCols = await mysqlQuery(
+    `SELECT TABLE_NAME, COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME IN ('users', 'login_activity', 'gallery_images')`
   );
-  const colSet = new Set(cols.map((c) => String(c.COLUMN_NAME).toLowerCase()));
-  if (!colSet.has("display_name")) {
-    await mysqlExecute(`ALTER TABLE users ADD COLUMN display_name VARCHAR(160) DEFAULT ''`);
+  const colsByTable = /* @__PURE__ */ new Map();
+  for (const row of existingCols) {
+    const tbl = String(row.TABLE_NAME).toLowerCase();
+    if (!colsByTable.has(tbl)) colsByTable.set(tbl, /* @__PURE__ */ new Set());
+    colsByTable.get(tbl).add(String(row.COLUMN_NAME).toLowerCase());
   }
-  if (!colSet.has("role")) {
-    await mysqlExecute(`ALTER TABLE users ADD COLUMN role VARCHAR(40) NOT NULL DEFAULT 'viewer'`);
+  const userCols = colsByTable.get("users");
+  const requiredUserCols = [
+    "id",
+    "uid",
+    "email",
+    "display_name",
+    "role",
+    "permissions",
+    "password_hash",
+    "is_active",
+    "last_login_at"
+  ];
+  const missingUserCols = userCols ? requiredUserCols.filter((c) => !userCols.has(c)) : requiredUserCols;
+  const hasLoginActivity = colsByTable.has("login_activity");
+  const hasGalleryImages = colsByTable.has("gallery_images");
+  if (missingUserCols.length === 0 && hasLoginActivity && hasGalleryImages) {
+    mysqlAuthSchemaVerified = true;
+    return;
   }
-  if (!colSet.has("permissions")) {
-    await mysqlExecute(`ALTER TABLE users ADD COLUMN permissions JSON NULL`);
-    await mysqlExecute(`UPDATE users SET permissions = JSON_ARRAY() WHERE permissions IS NULL`);
+  if (!userCols) {
+    await mysqlExecute(`
+      CREATE TABLE IF NOT EXISTS users (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        uid VARCHAR(128) NOT NULL,
+        email VARCHAR(190) NOT NULL,
+        display_name VARCHAR(160) DEFAULT '',
+        role VARCHAR(40) NOT NULL DEFAULT 'viewer',
+        permissions JSON NOT NULL,
+        password_hash VARCHAR(255) DEFAULT '',
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        last_login_at TIMESTAMP NULL DEFAULT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_users_uid (uid),
+        UNIQUE KEY uq_users_email (email)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+  } else if (missingUserCols.length > 0) {
+    if (!userCols.has("display_name")) {
+      await mysqlExecute(`ALTER TABLE users ADD COLUMN display_name VARCHAR(160) DEFAULT ''`);
+    }
+    if (!userCols.has("role")) {
+      await mysqlExecute(`ALTER TABLE users ADD COLUMN role VARCHAR(40) NOT NULL DEFAULT 'viewer'`);
+    }
+    if (!userCols.has("permissions")) {
+      await mysqlExecute(`ALTER TABLE users ADD COLUMN permissions JSON NULL`);
+      await mysqlExecute(`UPDATE users SET permissions = JSON_ARRAY() WHERE permissions IS NULL`);
+    }
+    if (!userCols.has("password_hash")) {
+      await mysqlExecute(`ALTER TABLE users ADD COLUMN password_hash VARCHAR(255) DEFAULT ''`);
+    }
+    if (!userCols.has("is_active")) {
+      await mysqlExecute(`ALTER TABLE users ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1`);
+    }
+    if (!userCols.has("last_login_at")) {
+      await mysqlExecute(`ALTER TABLE users ADD COLUMN last_login_at TIMESTAMP NULL DEFAULT NULL`);
+    }
   }
-  if (!colSet.has("password_hash")) {
-    await mysqlExecute(`ALTER TABLE users ADD COLUMN password_hash VARCHAR(255) DEFAULT ''`);
+  if (!hasLoginActivity) {
+    await mysqlExecute(`
+      CREATE TABLE IF NOT EXISTS login_activity (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        user_id INT UNSIGNED NULL,
+        email VARCHAR(190) NOT NULL,
+        status VARCHAR(40) NOT NULL DEFAULT 'success',
+        ip_address VARCHAR(64) DEFAULT '',
+        user_agent VARCHAR(255) DEFAULT '',
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY idx_login_activity_user (user_id),
+        KEY idx_login_activity_created (created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
   }
-  if (!colSet.has("is_active")) {
-    await mysqlExecute(`ALTER TABLE users ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1`);
+  if (!hasGalleryImages) {
+    await mysqlExecute(`
+      CREATE TABLE IF NOT EXISTS gallery_images (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        title VARCHAR(190) NOT NULL,
+        description TEXT NULL,
+        category VARCHAR(120) NOT NULL DEFAULT 'Products',
+        file_name VARCHAR(255) NOT NULL,
+        file_path VARCHAR(512) NOT NULL,
+        image_url VARCHAR(512) NOT NULL,
+        alt_text VARCHAR(255) NOT NULL DEFAULT '',
+        file_size INT UNSIGNED NOT NULL DEFAULT 0,
+        mime_type VARCHAR(80) NOT NULL DEFAULT 'image/jpeg',
+        display_order INT NOT NULL DEFAULT 0,
+        status VARCHAR(32) NOT NULL DEFAULT 'Draft',
+        uploaded_by INT UNSIGNED NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY idx_gallery_images_status_order (status, display_order, id),
+        KEY idx_gallery_images_category (category),
+        KEY idx_gallery_images_uploaded_by (uploaded_by)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
   }
-  if (!colSet.has("last_login_at")) {
-    await mysqlExecute(`ALTER TABLE users ADD COLUMN last_login_at TIMESTAMP NULL DEFAULT NULL`);
-  }
-  await mysqlExecute(`
-    CREATE TABLE IF NOT EXISTS login_activity (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-      user_id INT UNSIGNED NULL,
-      email VARCHAR(190) NOT NULL,
-      status VARCHAR(40) NOT NULL DEFAULT 'success',
-      ip_address VARCHAR(64) DEFAULT '',
-      user_agent VARCHAR(255) DEFAULT '',
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      PRIMARY KEY (id),
-      KEY idx_login_activity_user (user_id),
-      KEY idx_login_activity_created (created_at)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
-  await mysqlExecute(`
-    CREATE TABLE IF NOT EXISTS gallery_images (
-      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-      title VARCHAR(190) NOT NULL,
-      description TEXT NULL,
-      category VARCHAR(120) NOT NULL DEFAULT 'Products',
-      file_name VARCHAR(255) NOT NULL,
-      file_path VARCHAR(512) NOT NULL,
-      image_url VARCHAR(512) NOT NULL,
-      alt_text VARCHAR(255) NOT NULL DEFAULT '',
-      file_size INT UNSIGNED NOT NULL DEFAULT 0,
-      mime_type VARCHAR(80) NOT NULL DEFAULT 'image/jpeg',
-      display_order INT NOT NULL DEFAULT 0,
-      status VARCHAR(32) NOT NULL DEFAULT 'Draft',
-      uploaded_by INT UNSIGNED NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      PRIMARY KEY (id),
-      KEY idx_gallery_images_status_order (status, display_order, id),
-      KEY idx_gallery_images_category (category),
-      KEY idx_gallery_images_uploaded_by (uploaded_by)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
   mysqlAuthSchemaVerified = true;
 }
 async function mysqlEnsureSeeded() {
@@ -2939,7 +3068,9 @@ async function mysqlEnsureSeeded() {
         } else {
           for (const c of existingCats) catMap.set(String(c.slug), { id: Number(c.id), name: String(c.name) });
         }
-        const existingProds = await mysqlQuery("SELECT id, slug FROM products LIMIT 1");
+        const existingProds = await mysqlQuery(
+          "SELECT id, slug, primary_image, gallery_images FROM products"
+        );
         if (existingProds.length === 0) {
           for (const p of SEED_PRODUCTS) {
             const cat = catMap.get(p.categorySlug);
@@ -2979,6 +3110,34 @@ async function mysqlEnsureSeeded() {
                 `/products/${p.slug}`
               ]
             );
+          }
+        } else {
+          const seedBySlug = new Map(SEED_PRODUCTS.map((sp) => [sp.slug, sp]));
+          for (const existing of existingProds) {
+            const seedMatch = seedBySlug.get(String(existing.slug));
+            if (!seedMatch) continue;
+            const curPrimary = String(existing.primary_image || "").trim();
+            const needsPrimaryUpgrade = !curPrimary || curPrimary.startsWith("botanical:") || LEGACY_SHARED_PRODUCT_IMAGES.has(curPrimary);
+            const curGallery = parseJsonField(existing.gallery_images, []);
+            const hasLegacyGallery = curGallery.some(
+              (img) => !img || img.startsWith("botanical:") || LEGACY_SHARED_PRODUCT_IMAGES.has(img)
+            );
+            if (needsPrimaryUpgrade || hasLegacyGallery) {
+              const cleanedGallery = needsPrimaryUpgrade ? seedMatch.galleryImages : curGallery.filter(
+                (img) => Boolean(img) && !img.startsWith("botanical:") && !LEGACY_SHARED_PRODUCT_IMAGES.has(img)
+              );
+              await mysqlExecute(
+                `UPDATE products
+                 SET primary_image = ?, gallery_images = ?, image_alt = COALESCE(NULLIF(?, ''), image_alt)
+                 WHERE id = ?`,
+                [
+                  needsPrimaryUpgrade ? seedMatch.primaryImage : curPrimary,
+                  JSON.stringify(cleanedGallery.length > 0 ? cleanedGallery : seedMatch.galleryImages),
+                  needsPrimaryUpgrade ? seedMatch.imageAlt : "",
+                  Number(existing.id)
+                ]
+              );
+            }
           }
         }
         const existingBlogs = await mysqlQuery("SELECT id FROM blogs LIMIT 1");
@@ -3044,14 +3203,28 @@ async function mysqlEnsureSeeded() {
             );
           }
         }
-        const existingSettings = await mysqlQuery("SELECT section_key FROM site_settings");
-        const keys = new Set(existingSettings.map((s) => String(s.section_key)));
+        const existingSettings = await mysqlQuery("SELECT section_key, data FROM site_settings");
+        const settingsMap = new Map(
+          existingSettings.map((s) => [
+            String(s.section_key),
+            parseJsonField(s.data, {})
+          ])
+        );
         for (const [k, v] of Object.entries(SEED_SITE_SETTINGS)) {
-          if (!keys.has(k)) {
+          if (!settingsMap.has(k)) {
             await mysqlExecute(
               "INSERT IGNORE INTO site_settings (section_key, data) VALUES (?, ?)",
               [k, JSON.stringify(v)]
             );
+          } else if (k === "contact") {
+            const cur = settingsMap.get("contact") || {};
+            const resolvedEmail = resolveCompanyEmail(cur.email);
+            if (cur.email !== resolvedEmail) {
+              await mysqlExecute(
+                "UPDATE site_settings SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE section_key = ?",
+                [JSON.stringify({ ...v, ...cur, email: resolvedEmail }), "contact"]
+              );
+            }
           }
         }
       } catch (err) {
@@ -3753,7 +3926,9 @@ async function mysqlCreateProduct(p, uniqueSlug, categoryId, categoryName) {
       String(p.status || (p.isPublished !== false ? "Active" : "Draft")),
       p.showPrice ? 1 : 0,
       String(p.priceText || ""),
-      String(p.primaryImage || `botanical:${uniqueSlug}`),
+      String(
+        p.primaryImage || (p.type === "vegetable" ? DEFAULT_VEGETABLE_IMAGE : DEFAULT_FRUIT_IMAGE)
+      ),
       JSON.stringify(Array.isArray(p.galleryImages) ? p.galleryImages : []),
       String(p.imageAlt || `${p.name} export from India`),
       p.isPublished !== void 0 ? p.isPublished ? 1 : 0 : 1,
@@ -3917,6 +4092,52 @@ async function mysqlReorderGalleryImages(items) {
     ]);
   }
 }
+async function mysqlReorderProducts(items) {
+  for (const item of items) {
+    await mysqlExecute("UPDATE products SET sort_order = ? WHERE id = ?", [
+      item.sortOrder,
+      item.id
+    ]);
+  }
+}
+async function mysqlCreateMediaAsset(input) {
+  const res = await mysqlExecute(
+    `INSERT INTO media_assets (filename, url, mime_type, size_bytes, alt_text)
+     VALUES (?, ?, ?, ?, ?)`,
+    [input.filename, input.url, input.mimeType, input.sizeBytes, input.altText]
+  );
+  const rows = await mysqlQuery("SELECT * FROM media_assets WHERE id = ? LIMIT 1", [res.insertId]);
+  const r = rows[0];
+  return {
+    id: Number(r.id),
+    filename: String(r.filename),
+    url: String(r.url),
+    mimeType: String(r.mime_type),
+    sizeBytes: Number(r.size_bytes),
+    altText: r.alt_text ? String(r.alt_text) : "",
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+async function mysqlGetMediaAssetById(id) {
+  const rows = await mysqlQuery("SELECT * FROM media_assets WHERE id = ? LIMIT 1", [id]);
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  return {
+    id: Number(r.id),
+    filename: String(r.filename),
+    url: String(r.url),
+    mimeType: String(r.mime_type),
+    sizeBytes: Number(r.size_bytes),
+    altText: r.alt_text ? String(r.alt_text) : "",
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+async function mysqlDeleteMediaAsset(id) {
+  await mysqlExecute("DELETE FROM media_assets WHERE id = ?", [id]);
+}
+async function mysqlDeleteMediaAssetByUrl(url) {
+  await mysqlExecute("DELETE FROM media_assets WHERE url = ?", [url]);
+}
 
 // src/db/store.ts
 function slugifyText(text2) {
@@ -3936,60 +4157,130 @@ var postgresAuthSchemaVerified = false;
 async function ensurePostgresAuthSchemaReady() {
   if (postgresAuthSchemaVerified || shouldUseMemoryStore()) return;
   try {
-    await db.execute(sql2`
-      CREATE TABLE IF NOT EXISTS users (
-        id SERIAL PRIMARY KEY,
-        uid TEXT NOT NULL UNIQUE,
-        email TEXT NOT NULL,
-        display_name TEXT DEFAULT '',
-        role TEXT NOT NULL DEFAULT 'viewer',
-        permissions JSONB NOT NULL DEFAULT '[]'::jsonb,
-        password_hash TEXT DEFAULT '',
-        is_active BOOLEAN NOT NULL DEFAULT true,
-        last_login_at TIMESTAMP NULL,
-        created_at TIMESTAMP DEFAULT NOW(),
-        updated_at TIMESTAMP DEFAULT NOW()
-      )
+    const colResult = await db.execute(sql2`
+      SELECT table_name, column_name
+      FROM information_schema.columns
+      WHERE table_schema = current_schema()
+        AND table_name IN ('users', 'login_activity', 'gallery_images')
     `);
-    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT DEFAULT ''`);
-    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'viewer'`);
-    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions JSONB NOT NULL DEFAULT '[]'::jsonb`);
-    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT DEFAULT ''`);
-    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true`);
-    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMP NULL`);
-    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT NOW()`);
-    await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW()`);
-    await db.execute(sql2`
-      CREATE TABLE IF NOT EXISTS login_activity (
-        id SERIAL PRIMARY KEY,
-        user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-        email TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'success',
-        ip_address TEXT DEFAULT '',
-        user_agent TEXT DEFAULT '',
-        created_at TIMESTAMP DEFAULT NOW()
-      )
-    `);
-    await db.execute(sql2`
-      CREATE TABLE IF NOT EXISTS gallery_images (
-        id SERIAL PRIMARY KEY,
-        title TEXT NOT NULL,
-        description TEXT NOT NULL DEFAULT '',
-        category TEXT NOT NULL DEFAULT 'Products',
-        file_name TEXT NOT NULL,
-        file_path TEXT NOT NULL,
-        image_url TEXT NOT NULL,
-        alt_text TEXT NOT NULL DEFAULT '',
-        file_size INTEGER NOT NULL DEFAULT 0,
-        mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
-        display_order INTEGER NOT NULL DEFAULT 0,
-        status TEXT NOT NULL DEFAULT 'Draft',
-        uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-        created_at TIMESTAMP DEFAULT NOW(),
-        updated_at TIMESTAMP DEFAULT NOW()
-      )
-    `);
-    postgresAuthSchemaVerified = true;
+    const rows = Array.isArray(colResult?.rows) ? colResult.rows : [];
+    const colsByTable = /* @__PURE__ */ new Map();
+    for (const r of rows) {
+      const t = String(r.table_name).toLowerCase();
+      if (!colsByTable.has(t)) colsByTable.set(t, /* @__PURE__ */ new Set());
+      colsByTable.get(t).add(String(r.column_name).toLowerCase());
+    }
+    const userCols = colsByTable.get("users");
+    const requiredUserCols = [
+      "id",
+      "uid",
+      "email",
+      "display_name",
+      "role",
+      "permissions",
+      "password_hash",
+      "is_active",
+      "last_login_at",
+      "created_at",
+      "updated_at"
+    ];
+    const missingUserCols = userCols ? requiredUserCols.filter((c) => !userCols.has(c)) : requiredUserCols;
+    const hasLoginActivity = colsByTable.has("login_activity");
+    const hasGalleryImages = colsByTable.has("gallery_images");
+    if (missingUserCols.length === 0 && hasLoginActivity && hasGalleryImages) {
+      postgresAuthSchemaVerified = true;
+      return;
+    }
+    try {
+      if (!userCols) {
+        await db.execute(sql2`
+          CREATE TABLE IF NOT EXISTS users (
+            id SERIAL PRIMARY KEY,
+            uid TEXT NOT NULL UNIQUE,
+            email TEXT NOT NULL,
+            display_name TEXT DEFAULT '',
+            role TEXT NOT NULL DEFAULT 'viewer',
+            permissions JSONB NOT NULL DEFAULT '[]'::jsonb,
+            password_hash TEXT DEFAULT '',
+            is_active BOOLEAN NOT NULL DEFAULT true,
+            last_login_at TIMESTAMP NULL,
+            created_at TIMESTAMP DEFAULT NOW(),
+            updated_at TIMESTAMP DEFAULT NOW()
+          )
+        `);
+      } else if (missingUserCols.length > 0) {
+        if (!userCols.has("display_name")) {
+          await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT DEFAULT ''`);
+        }
+        if (!userCols.has("role")) {
+          await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'viewer'`);
+        }
+        if (!userCols.has("permissions")) {
+          await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions JSONB NOT NULL DEFAULT '[]'::jsonb`);
+        }
+        if (!userCols.has("password_hash")) {
+          await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT DEFAULT ''`);
+        }
+        if (!userCols.has("is_active")) {
+          await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true`);
+        }
+        if (!userCols.has("last_login_at")) {
+          await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMP NULL`);
+        }
+        if (!userCols.has("created_at")) {
+          await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT NOW()`);
+        }
+        if (!userCols.has("updated_at")) {
+          await db.execute(sql2`ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW()`);
+        }
+      }
+      if (!hasLoginActivity) {
+        await db.execute(sql2`
+          CREATE TABLE IF NOT EXISTS login_activity (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            email TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'success',
+            ip_address TEXT DEFAULT '',
+            user_agent TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT NOW()
+          )
+        `);
+      }
+      if (!hasGalleryImages) {
+        await db.execute(sql2`
+          CREATE TABLE IF NOT EXISTS gallery_images (
+            id SERIAL PRIMARY KEY,
+            title TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL DEFAULT 'Products',
+            file_name TEXT NOT NULL,
+            file_path TEXT NOT NULL,
+            image_url TEXT NOT NULL,
+            alt_text TEXT NOT NULL DEFAULT '',
+            file_size INTEGER NOT NULL DEFAULT 0,
+            mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
+            display_order INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'Draft',
+            uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            created_at TIMESTAMP DEFAULT NOW(),
+            updated_at TIMESTAMP DEFAULT NOW()
+          )
+        `);
+      }
+      postgresAuthSchemaVerified = true;
+    } catch (ddlErr) {
+      const ddlDetails = extractDatabaseError(ddlErr);
+      const coreUserReady = userCols && ["id", "uid", "email", "role", "permissions", "password_hash", "is_active"].every(
+        (c) => userCols.has(c)
+      );
+      if (coreUserReady && ddlDetails.code === "42501") {
+        console.warn("[DB] DDL skipped due to schema privileges; core users table is ready.");
+        postgresAuthSchemaVerified = true;
+        return;
+      }
+      throw ddlErr;
+    }
   } catch (err) {
     const details = extractDatabaseError(err);
     console.error("[DB] PostgreSQL auth schema verification error:", details);
@@ -4430,6 +4721,10 @@ async function createProductRecord(body) {
     const catRows = await db.select().from(categories).where(eq2(categories.id, categoryId)).limit(1);
     if (catRows.length > 0) categoryName = catRows[0].name;
   }
+  const cleanedGallery = Array.isArray(body.galleryImages) ? body.galleryImages.map((img) => String(img || "").trim()).filter((img) => Boolean(img) && !img.startsWith("data:image/") && !img.startsWith("blob:")) : [];
+  const rawPrimary = String(body.primaryImage || "").trim();
+  const fallbackImg = body.type === "vegetable" ? DEFAULT_VEGETABLE_IMAGE : DEFAULT_FRUIT_IMAGE;
+  const resolvedPrimary = rawPrimary && !rawPrimary.startsWith("data:image/") && !rawPrimary.startsWith("blob:") ? rawPrimary : cleanedGallery[0] || fallbackImg;
   const inserted = await db.insert(products).values({
     name: String(body.name).trim(),
     slug: uniqueSlug,
@@ -4450,8 +4745,8 @@ async function createProductRecord(body) {
     status: String(body.status || (body.isPublished !== false ? "Active" : "Draft")),
     showPrice: Boolean(body.showPrice),
     priceText: String(body.priceText || ""),
-    primaryImage: String(body.primaryImage || `botanical:${uniqueSlug}`),
-    galleryImages: Array.isArray(body.galleryImages) ? body.galleryImages : [],
+    primaryImage: resolvedPrimary,
+    galleryImages: cleanedGallery.length > 0 ? cleanedGallery : [resolvedPrimary],
     imageAlt: String(body.imageAlt || `${body.name} export from India`),
     isPublished: body.isPublished !== void 0 ? Boolean(body.isPublished) : true,
     isFeatured: Boolean(body.isFeatured),
@@ -4508,6 +4803,19 @@ async function updateProductRecord(id, body) {
 async function deleteProductRecord(id) {
   if (await shouldUseMysql()) return mysqlDeleteProduct(id);
   await db.delete(products).where(eq2(products.id, id));
+}
+async function reorderProductRecords(items) {
+  if (await shouldUseMysql()) return mysqlReorderProducts(items);
+  if (shouldUseMemoryStore()) {
+    for (const item of items) {
+      const p = memoryStore.products.find((pr) => pr.id === item.id);
+      if (p) p.sortOrder = item.sortOrder;
+    }
+    return;
+  }
+  for (const item of items) {
+    await db.update(products).set({ sortOrder: item.sortOrder, updatedAt: /* @__PURE__ */ new Date() }).where(eq2(products.id, item.id));
+  }
 }
 async function listBuyers(params) {
   if (await shouldUseMysql()) return mysqlListBuyers(params);
@@ -4840,6 +5148,54 @@ async function reorderGalleryImages(items) {
     await db.update(galleryImages).set({ displayOrder: item.displayOrder, updatedAt: /* @__PURE__ */ new Date() }).where(eq2(galleryImages.id, item.id));
   }
 }
+async function createMediaAssetRecord(input) {
+  if (await shouldUseMysql()) return mysqlCreateMediaAsset(input);
+  if (shouldUseMemoryStore()) {
+    const item = {
+      id: memoryStore.nextId("mediaAssets"),
+      filename: input.filename,
+      url: input.url,
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes,
+      altText: input.altText,
+      createdAt: /* @__PURE__ */ new Date()
+    };
+    memoryStore.mediaAssets.push(item);
+    return item;
+  }
+  const inserted = await db.insert(mediaAssets).values({
+    filename: input.filename,
+    url: input.url,
+    mimeType: input.mimeType,
+    sizeBytes: input.sizeBytes,
+    altText: input.altText
+  }).returning();
+  return inserted[0];
+}
+async function getMediaAssetByIdRecord(id) {
+  if (await shouldUseMysql()) return mysqlGetMediaAssetById(id);
+  if (shouldUseMemoryStore()) {
+    return memoryStore.mediaAssets.find((m) => m.id === id) || null;
+  }
+  const rows = await db.select().from(mediaAssets).where(eq2(mediaAssets.id, id)).limit(1);
+  return rows[0] || null;
+}
+async function deleteMediaAssetRecord(id) {
+  if (await shouldUseMysql()) return mysqlDeleteMediaAsset(id);
+  if (shouldUseMemoryStore()) {
+    memoryStore.mediaAssets = memoryStore.mediaAssets.filter((m) => m.id !== id);
+    return;
+  }
+  await db.delete(mediaAssets).where(eq2(mediaAssets.id, id));
+}
+async function deleteMediaAssetByUrlRecord(url) {
+  if (await shouldUseMysql()) return mysqlDeleteMediaAssetByUrl(url);
+  if (shouldUseMemoryStore()) {
+    memoryStore.mediaAssets = memoryStore.mediaAssets.filter((m) => m.url !== url);
+    return;
+  }
+  await db.delete(mediaAssets).where(eq2(mediaAssets.url, url));
+}
 
 // src/lib/auth.ts
 import crypto3 from "crypto";
@@ -5102,43 +5458,222 @@ CRITICAL ACCURACY RULES:
     sources
   };
 }
-async function runWhatsAppAssistantChat(params) {
-  const ai = getAiClient();
-  const systemInstruction = `You are the official B2B Export Desk Assistant for ${params.contactInfo.companyName} (${params.contactInfo.location}).
-You help international wholesale buyers enquire about fresh Indian fruits and vegetables.
 
-STRICT BUSINESS INTEGRITY RULES:
-- NEVER invent prices, currency quotes, live inventory/stock counts, shipping transit dates, or certifications.
-- If asked for price or live delivery dates, explain that formal B2B quotations depend on volume, packaging, season, and destination port, and invite the buyer to share their Name, Country, Product, Quantity, and WhatsApp/Contact number so the export team can prepare an official quote.
-- Only cite products, varieties, packaging options, and export markets listed in the live catalog context below.
-- Keep responses crisp, professional, and helpful (2-4 sentences max).
-
-LIVE CATALOG & EXPORT CONTEXT:
-${params.catalogSummary}`;
-  const conversationTranscript = params.messages.map((m) => `${m.role === "user" ? "Buyer" : "Assistant"}: ${m.text}`).join("\n");
-  const response = await ai.models.generateContent({
-    model: "gemini-4-hydrogen",
-    contents: `${conversationTranscript}
-
-Provide the Assistant reply and 2-3 short helpful follow-up quick-reply options in plain text or JSON. Reply as JSON: {"reply": "...", "suggestedQuickReplies": ["...", "..."]}`,
-    config: {
-      systemInstruction,
-      responseMimeType: "application/json"
-    }
-  });
-  const raw = (response.text || "").trim();
-  try {
-    const parsed = JSON.parse(raw);
+// src/lib/mailer.ts
+import nodemailer from "nodemailer";
+function getSmtpSettings() {
+  const host = (process.env.SMTP_HOST || "").trim();
+  const port = Number(process.env.SMTP_PORT || 587) || 587;
+  const user = (process.env.SMTP_USER || "").trim();
+  const pass = (process.env.SMTP_PASS || process.env.SMTP_PASSWORD || "").trim();
+  if (!host || !user || !pass) {
+    return null;
+  }
+  const fromAddress = (process.env.SMTP_FROM || "").trim() || `"${COMPANY_CONFIG.companyName}" <${user}>`;
+  return { host, port, user, pass, from: fromAddress };
+}
+function sanitizeHeaderValue(value) {
+  return String(value ?? "").replace(/[\r\n]+/g, " ").trim();
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function sanitizeCustomerReplyTo(customerEmail) {
+  const clean = sanitizeHeaderValue(customerEmail).toLowerCase();
+  if (!clean || clean === COMPANY_CONFIG.officialEmail) return void 0;
+  const [localPart = "", domainPart = ""] = clean.split("@");
+  if (domainPart === "adduglobal.com" && (localPart === "exports" || localPart === "whatsapp-lead")) {
+    return void 0;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return void 0;
+  return clean;
+}
+function resolveNotificationRecipient(configuredCompanyEmail) {
+  const envTarget = (process.env.COMPANY_NOTIFICATION_EMAIL || "").trim();
+  if (envTarget && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(envTarget)) {
+    return resolveCompanyEmail(envTarget);
+  }
+  return resolveCompanyEmail(configuredCompanyEmail);
+}
+function buildCompanyEmailSignatureText() {
+  return [
+    "--",
+    `${COMPANY_CONFIG.companyName} \xB7 ${COMPANY_CONFIG.tagline}`,
+    COMPANY_CONFIG.locationTitle,
+    `Email: ${COMPANY_CONFIG.officialEmail}`,
+    `Phone / WhatsApp: ${COMPANY_CONFIG.phone}`,
+    `Website: ${COMPANY_CONFIG.websiteUrl}`
+  ].join("\n");
+}
+function buildCompanyEmailSignatureHtml() {
+  return `
+    <div style="margin-top:24px;padding-top:16px;border-top:1px solid #d9e5e7;font-family:'Segoe UI',Arial,sans-serif;font-size:13px;line-height:1.5;color:#27444b;">
+      <p style="margin:0;font-weight:700;color:#0B4654;font-size:14px;">${escapeHtml(COMPANY_CONFIG.companyName)}</p>
+      <p style="margin:2px 0 8px;color:#FF6D45;font-weight:600;font-size:12px;">${escapeHtml(COMPANY_CONFIG.tagline)}</p>
+      <p style="margin:2px 0;">${escapeHtml(COMPANY_CONFIG.locationTitle)}</p>
+      <p style="margin:2px 0;">
+        Email: <a href="${COMPANY_CONFIG.mailtoHref}" style="color:#0B4654;font-weight:600;text-decoration:none;">${escapeHtml(COMPANY_CONFIG.officialEmail)}</a>
+        &nbsp;\xB7&nbsp;
+        Phone / WhatsApp: <a href="tel:${COMPANY_CONFIG.phone.replace(/\s+/g, "")}" style="color:#0B4654;text-decoration:none;">${escapeHtml(COMPANY_CONFIG.phone)}</a>
+      </p>
+    </div>
+  `;
+}
+function buildEnquiryEmailTemplate(input) {
+  const ref = sanitizeHeaderValue(input.enquiryReference || "NEW-ENQUIRY");
+  const subject = `[ADDU GLOBAL Export Enquiry ${ref}] ${sanitizeHeaderValue(input.productName)} \u2013 ${sanitizeHeaderValue(input.country)}`;
+  const text2 = [
+    `New B2B Export Enquiry (${ref})`,
+    "",
+    `Full Name: ${input.fullName}`,
+    `Company: ${input.companyName}`,
+    `Customer Email: ${input.email}`,
+    `WhatsApp / Phone: ${input.whatsappNumber}`,
+    `Destination Market: ${input.country}`,
+    `Product: ${input.productName}`,
+    `Required Quantity: ${input.requiredQuantity}`,
+    input.targetPrice ? `Target Price: ${input.targetPrice}` : null,
+    `Packaging Preference: ${input.packagingPreference}`,
+    `Source: ${input.source || "website"}`,
+    input.message ? `
+Additional Requirements:
+${input.message}` : null,
+    "",
+    buildCompanyEmailSignatureText()
+  ].filter((line) => line !== null).join("\n");
+  const html = `
+    <div style="background:#f4f8f9;padding:24px;font-family:'Segoe UI',Arial,sans-serif;color:#0C2318;">
+      <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #d9e5e7;border-radius:16px;overflow:hidden;">
+        <div style="background:#0B4654;color:#ffffff;padding:20px 24px;">
+          <p style="margin:0;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#FF6D45;font-weight:700;">B2B EXPORT ENQUIRY ALERT</p>
+          <h2 style="margin:6px 0 0;font-size:20px;font-weight:600;">${escapeHtml(input.productName)} \xB7 ${escapeHtml(input.country)}</h2>
+          <p style="margin:4px 0 0;font-size:12px;color:#A8BFC4;">Reference: ${escapeHtml(ref)} \xB7 Source: ${escapeHtml(input.source || "website")}</p>
+        </div>
+        <div style="padding:24px;">
+          <table style="width:100%;border-collapse:collapse;font-size:14px;">
+            <tr><td style="padding:8px 0;color:#4D6459;width:180px;">Full Name</td><td style="padding:8px 0;font-weight:600;">${escapeHtml(input.fullName)}</td></tr>
+            <tr><td style="padding:8px 0;color:#4D6459;">Company</td><td style="padding:8px 0;font-weight:600;">${escapeHtml(input.companyName)}</td></tr>
+            <tr><td style="padding:8px 0;color:#4D6459;">Customer Email</td><td style="padding:8px 0;"><a href="mailto:${escapeHtml(input.email)}" style="color:#0B4654;font-weight:600;">${escapeHtml(input.email)}</a></td></tr>
+            <tr><td style="padding:8px 0;color:#4D6459;">WhatsApp / Phone</td><td style="padding:8px 0;">${escapeHtml(input.whatsappNumber)}</td></tr>
+            <tr><td style="padding:8px 0;color:#4D6459;">Destination Market</td><td style="padding:8px 0;font-weight:600;">${escapeHtml(input.country)}</td></tr>
+            <tr><td style="padding:8px 0;color:#4D6459;">Required Quantity</td><td style="padding:8px 0;font-weight:600;">${escapeHtml(input.requiredQuantity)}</td></tr>
+            ${input.targetPrice ? `<tr><td style="padding:8px 0;color:#4D6459;">Target Price</td><td style="padding:8px 0;">${escapeHtml(input.targetPrice)}</td></tr>` : ""}
+            <tr><td style="padding:8px 0;color:#4D6459;">Packaging Preference</td><td style="padding:8px 0;">${escapeHtml(input.packagingPreference)}</td></tr>
+          </table>
+          ${input.message ? `<div style="margin-top:16px;padding:14px;background:#F0FDFE;border-radius:10px;border:1px solid #d9e5e7;"><p style="margin:0 0 6px;font-size:12px;font-weight:700;color:#0B4654;text-transform:uppercase;">Additional Requirements</p><p style="margin:0;font-size:14px;line-height:1.5;white-space:pre-line;">${escapeHtml(input.message)}</p></div>` : ""}
+          ${buildCompanyEmailSignatureHtml()}
+        </div>
+      </div>
+    </div>
+  `;
+  return { subject, text: text2, html };
+}
+function buildContactLeadEmailTemplate(input) {
+  const subject = `[ADDU GLOBAL Contact Lead] ${sanitizeHeaderValue(input.name)}${input.country ? ` (${sanitizeHeaderValue(input.country)})` : ""}`;
+  const text2 = [
+    "New Website Contact Message",
+    "",
+    `Name: ${input.name}`,
+    input.company ? `Company: ${input.company}` : null,
+    `Customer Email: ${input.email}`,
+    input.phone ? `Phone / WhatsApp: ${input.phone}` : null,
+    input.country ? `Country: ${input.country}` : null,
+    `Source: ${input.leadSource || "website_contact"}`,
+    `
+Message:
+${input.message}`,
+    "",
+    buildCompanyEmailSignatureText()
+  ].filter((line) => line !== null).join("\n");
+  const html = `
+    <div style="background:#f4f8f9;padding:24px;font-family:'Segoe UI',Arial,sans-serif;color:#0C2318;">
+      <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #d9e5e7;border-radius:16px;overflow:hidden;">
+        <div style="background:#0B4654;color:#ffffff;padding:20px 24px;">
+          <p style="margin:0;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#FF6D45;font-weight:700;">WEBSITE CONTACT LEAD</p>
+          <h2 style="margin:6px 0 0;font-size:20px;font-weight:600;">Message from ${escapeHtml(input.name)}</h2>
+        </div>
+        <div style="padding:24px;">
+          <table style="width:100%;border-collapse:collapse;font-size:14px;">
+            <tr><td style="padding:8px 0;color:#4D6459;width:160px;">Name</td><td style="padding:8px 0;font-weight:600;">${escapeHtml(input.name)}</td></tr>
+            ${input.company ? `<tr><td style="padding:8px 0;color:#4D6459;">Company</td><td style="padding:8px 0;">${escapeHtml(input.company)}</td></tr>` : ""}
+            <tr><td style="padding:8px 0;color:#4D6459;">Customer Email</td><td style="padding:8px 0;"><a href="mailto:${escapeHtml(input.email)}" style="color:#0B4654;font-weight:600;">${escapeHtml(input.email)}</a></td></tr>
+            ${input.phone ? `<tr><td style="padding:8px 0;color:#4D6459;">Phone / WhatsApp</td><td style="padding:8px 0;">${escapeHtml(input.phone)}</td></tr>` : ""}
+            ${input.country ? `<tr><td style="padding:8px 0;color:#4D6459;">Country</td><td style="padding:8px 0;">${escapeHtml(input.country)}</td></tr>` : ""}
+          </table>
+          <div style="margin-top:16px;padding:14px;background:#F0FDFE;border-radius:10px;border:1px solid #d9e5e7;">
+            <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:#0B4654;text-transform:uppercase;">Message</p>
+            <p style="margin:0;font-size:14px;line-height:1.5;white-space:pre-line;">${escapeHtml(input.message)}</p>
+          </div>
+          ${buildCompanyEmailSignatureHtml()}
+        </div>
+      </div>
+    </div>
+  `;
+  return { subject, text: text2, html };
+}
+async function dispatchEmail(params) {
+  const smtp = getSmtpSettings();
+  if (!smtp) {
     return {
-      reply: typeof parsed.reply === "string" && parsed.reply ? parsed.reply : "Thank you for contacting Addu Global. Please share your name, country, product, and required quantity for an export quotation.",
-      suggestedQuickReplies: Array.isArray(parsed.suggestedQuickReplies) ? parsed.suggestedQuickReplies.slice(0, 3) : ["Request Bulk Quote", "View Export Markets", "Packaging Options"]
-    };
-  } catch {
-    return {
-      reply: raw || "Thank you for contacting Addu Global. Please share your product requirement, destination country, and quantity.",
-      suggestedQuickReplies: ["Request Bulk Quote", "View Export Markets", "Packaging Options"]
+      sent: false,
+      reason: "smtp_not_configured",
+      to: params.to,
+      replyTo: params.replyTo,
+      subject: params.subject
     };
   }
+  try {
+    const transporter = nodemailer.createTransport({
+      host: smtp.host,
+      port: smtp.port,
+      secure: smtp.port === 465,
+      auth: {
+        user: smtp.user,
+        pass: smtp.pass
+      },
+      connectionTimeout: 8e3
+    });
+    const info = await transporter.sendMail({
+      from: smtp.from,
+      to: params.to,
+      ...params.replyTo ? { replyTo: params.replyTo } : {},
+      subject: params.subject,
+      text: params.text,
+      html: params.html
+    });
+    return {
+      sent: true,
+      to: params.to,
+      replyTo: params.replyTo,
+      subject: params.subject,
+      messageId: info.messageId
+    };
+  } catch (err) {
+    console.error("[Mailer] Notification email dispatch failed:", {
+      code: err?.code,
+      message: err?.message || "SMTP transport error",
+      to: params.to
+    });
+    return {
+      sent: false,
+      reason: err?.code || "smtp_error",
+      to: params.to,
+      replyTo: params.replyTo,
+      subject: params.subject
+    };
+  }
+}
+async function sendEnquiryNotification(enquiry, configuredCompanyEmail) {
+  const to = resolveNotificationRecipient(configuredCompanyEmail);
+  const replyTo = sanitizeCustomerReplyTo(enquiry.email);
+  const template = buildEnquiryEmailTemplate(enquiry);
+  return dispatchEmail({ to, replyTo, ...template });
+}
+async function sendContactLeadNotification(lead, configuredCompanyEmail) {
+  const to = resolveNotificationRecipient(configuredCompanyEmail);
+  const replyTo = sanitizeCustomerReplyTo(lead.email);
+  const template = buildContactLeadEmailTemplate(lead);
+  return dispatchEmail({ to, replyTo, ...template });
 }
 
 // src/middleware/auth.ts
@@ -5256,6 +5791,32 @@ function resolveGalleryUploadDir() {
   return localDir;
 }
 var GALLERY_UPLOAD_DIR = resolveGalleryUploadDir();
+function resolveProductUploadDir() {
+  const envDir = (process.env.PRODUCT_UPLOAD_DIR || "").trim();
+  if (envDir) {
+    const target = path.isAbsolute(envDir) ? envDir : path.resolve(__dirname, envDir);
+    try {
+      fs.mkdirSync(target, { recursive: true });
+      return target;
+    } catch {
+      const fallback = path.resolve(__dirname, "public_html", "uploads", "products");
+      fs.mkdirSync(fallback, { recursive: true });
+      return fallback;
+    }
+  }
+  const hostingerRoot = "/public_html/uploads/products";
+  try {
+    if (fs.existsSync("/public_html")) {
+      fs.mkdirSync(hostingerRoot, { recursive: true });
+      return hostingerRoot;
+    }
+  } catch {
+  }
+  const localDir = path.resolve(__dirname, "public_html", "uploads", "products");
+  fs.mkdirSync(localDir, { recursive: true });
+  return localDir;
+}
+var PRODUCT_UPLOAD_DIR = resolveProductUploadDir();
 var ALLOWED_IMAGE_MIME_TYPES = {
   "image/jpeg": ".jpg",
   "image/jpg": ".jpg",
@@ -5315,6 +5876,37 @@ var galleryUpload = multer({
     }
   }
 });
+var productStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    if (!fs.existsSync(PRODUCT_UPLOAD_DIR)) {
+      fs.mkdirSync(PRODUCT_UPLOAD_DIR, { recursive: true });
+    }
+    cb(null, PRODUCT_UPLOAD_DIR);
+  },
+  filename: (_req, file, cb) => {
+    const rawExt = path.extname(file.originalname || "").toLowerCase();
+    const mappedExt = ALLOWED_IMAGE_EXTENSIONS.has(rawExt) && rawExt !== ".jpeg" ? rawExt : ALLOWED_IMAGE_MIME_TYPES[file.mimetype] || ".jpg";
+    const safeName = `${Date.now()}-${crypto4.randomUUID()}${mappedExt}`;
+    cb(null, safeName);
+  }
+});
+var productUpload = multer({
+  storage: productStorage,
+  limits: {
+    fileSize: 10 * 1024 * 1024,
+    files: 15
+  },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    const mimeOk = Boolean(ALLOWED_IMAGE_MIME_TYPES[file.mimetype]);
+    const extOk = ALLOWED_IMAGE_EXTENSIONS.has(ext);
+    if (mimeOk && extOk) {
+      cb(null, true);
+    } else {
+      cb(new Error("Only JPG, JPEG, PNG, and WEBP image files up to 10 MB are allowed."));
+    }
+  }
+});
 function verifyImageMagicBytes(filePath) {
   try {
     const fd = fs.openSync(filePath, "r");
@@ -5355,6 +5947,75 @@ function safeUnlinkGalleryFile(fileName) {
     throw err;
   }
 }
+function safeUnlinkProductFile(fileUrlOrName) {
+  const raw = String(fileUrlOrName || "").trim();
+  if (!raw) return { removed: false, missing: true };
+  let targetDir = null;
+  if (raw.startsWith("/uploads/products/")) {
+    targetDir = PRODUCT_UPLOAD_DIR;
+  } else if (raw.startsWith("/uploads/") && !raw.startsWith("/uploads/gallery/")) {
+    targetDir = UPLOADS_DIR;
+  } else {
+    return { removed: false, missing: true };
+  }
+  const safeBase = path.basename(raw);
+  if (!safeBase || safeBase === "." || safeBase === "..") {
+    return { removed: false, missing: true };
+  }
+  const resolved = path.resolve(targetDir, safeBase);
+  if (!resolved.startsWith(targetDir + path.sep)) {
+    throw new Error("Blocked unsafe file deletion path outside product uploads directory.");
+  }
+  try {
+    fs.unlinkSync(resolved);
+    return { removed: true, missing: false };
+  } catch (err) {
+    if (err?.code === "ENOENT") {
+      return { removed: false, missing: true };
+    }
+    throw err;
+  }
+}
+function isDisallowedImageString(val) {
+  if (typeof val !== "string") return false;
+  const trimmed = val.trim().toLowerCase();
+  return trimmed.startsWith("data:image/") || trimmed.startsWith("blob:");
+}
+function containsDisallowedImageData(body) {
+  if (isDisallowedImageString(body?.primaryImage)) return true;
+  if (Array.isArray(body?.galleryImages)) {
+    return body.galleryImages.some((item) => isDisallowedImageString(item));
+  }
+  return false;
+}
+function normalizeProductImagesPayload(body, isCreate = false) {
+  const next = { ...body };
+  const fallback = next.type === "vegetable" ? DEFAULT_VEGETABLE_IMAGE : DEFAULT_FRUIT_IMAGE;
+  let normalizedGallery;
+  if (Array.isArray(next.galleryImages)) {
+    const seen = /* @__PURE__ */ new Set();
+    normalizedGallery = [];
+    for (const entry of next.galleryImages) {
+      const s = String(entry || "").trim();
+      if (!s || s.startsWith("botanical:") || seen.has(s)) continue;
+      seen.add(s);
+      normalizedGallery.push(s);
+    }
+    next.galleryImages = normalizedGallery;
+  }
+  if (next.primaryImage !== void 0 || isCreate) {
+    const rawPrimary = String(next.primaryImage || "").trim();
+    if (!rawPrimary || rawPrimary.startsWith("botanical:")) {
+      next.primaryImage = normalizedGallery && normalizedGallery[0] || fallback;
+    } else {
+      next.primaryImage = rawPrimary;
+    }
+    if (normalizedGallery && normalizedGallery.length === 0) {
+      next.galleryImages = [next.primaryImage];
+    }
+  }
+  return next;
+}
 function slugify(text2) {
   return text2.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || `item-${Date.now()}`;
 }
@@ -5377,6 +6038,13 @@ async function startServer() {
   app.use(
     "/uploads/gallery",
     express.static(GALLERY_UPLOAD_DIR, {
+      maxAge: "7d",
+      fallthrough: false
+    })
+  );
+  app.use(
+    "/uploads/products",
+    express.static(PRODUCT_UPLOAD_DIR, {
       maxAge: "7d",
       fallthrough: false
     })
@@ -5573,6 +6241,12 @@ async function startServer() {
   app.get("/api/public/site", async (_req, res) => {
     try {
       const data = await fetchPublicSiteData();
+      if (data?.settings?.contact && typeof data.settings.contact === "object") {
+        data.settings.contact = {
+          ...data.settings.contact,
+          email: resolveCompanyEmail(data.settings.contact.email)
+        };
+      }
       res.json(data);
     } catch (error) {
       res.status(500).json({ error: error.message || "Failed to load website data" });
@@ -5661,7 +6335,37 @@ async function startServer() {
         message: (message || "").toString().trim().slice(0, 2e3),
         source: typeof source === "string" ? source.slice(0, 40) : "website"
       });
-      res.status(201).json({ enquiry: saved });
+      let configuredContactEmail = COMPANY_CONFIG.officialEmail;
+      try {
+        const site = await fetchPublicSiteData();
+        configuredContactEmail = site.settings?.contact?.email;
+      } catch {
+      }
+      const notification = await sendEnquiryNotification(
+        {
+          enquiryReference: saved?.enquiryReference || `ENQ-${saved.id}`,
+          fullName: saved.fullName,
+          companyName: saved.companyName,
+          email: saved.email,
+          whatsappNumber: saved.whatsappNumber,
+          country: saved.country,
+          productName: saved.productName,
+          requiredQuantity: saved.requiredQuantity,
+          targetPrice: saved?.targetPrice || "",
+          packagingPreference: saved.packagingPreference,
+          message: saved.message || "",
+          source: saved.source
+        },
+        configuredContactEmail
+      );
+      res.status(201).json({
+        enquiry: saved,
+        notification: {
+          to: notification.to,
+          replyTo: notification.replyTo || null,
+          sent: notification.sent
+        }
+      });
     } catch (error) {
       res.status(500).json({ error: error.message || "Unable to submit enquiry" });
     }
@@ -5687,42 +6391,34 @@ async function startServer() {
         message: String(message).trim().slice(0, 2e3),
         leadSource: String(leadSource || "website_contact").slice(0, 60)
       });
-      res.status(201).json({ lead });
-    } catch (error) {
-      res.status(500).json({ error: error.message || "Unable to save contact lead" });
-    }
-  });
-  app.post("/api/ai/whatsapp-chat", async (req, res) => {
-    try {
-      const { messages } = req.body || {};
-      if (!Array.isArray(messages) || messages.length === 0) {
-        return res.status(400).json({ error: "Conversation messages are required." });
+      let configuredContactEmail = COMPANY_CONFIG.officialEmail;
+      try {
+        const site = await fetchPublicSiteData();
+        configuredContactEmail = site.settings?.contact?.email;
+      } catch {
       }
-      const sanitizedMessages = messages.slice(-10).map((m) => ({
-        role: m.role === "assistant" ? "assistant" : "user",
-        text: String(m.text || "").slice(0, 800)
-      }));
-      const site = await fetchPublicSiteData();
-      const contact = site.settings.contact || {};
-      const catalogSummary = site.products.map(
-        (p) => `- ${p.name} (${p.type}, ${p.categoryName}): Varieties [${p.varieties.join(", ")}]; Packaging [${p.packagingOptions.join(", ")}]; Availability: ${p.availabilityStatus}; Markets: ${p.exportDestinations.join(", ")}`
-      ).join("\n");
-      const result = await runWhatsAppAssistantChat({
-        messages: sanitizedMessages,
-        catalogSummary,
-        contactInfo: {
-          companyName: String(contact.companyName || "ADDU GLOBAL"),
-          location: String(contact.locationTitle || "Risali, Chhattisgarh, India"),
-          whatsappNumber: String(contact.whatsappNumber || "919755848187"),
-          email: String(contact.email || "exports@adduglobal.com")
+      const notification = await sendContactLeadNotification(
+        {
+          name: lead.name,
+          company: lead.company || "",
+          email: lead.email,
+          phone: lead.phone || "",
+          country: lead.country || "",
+          message: lead.message,
+          leadSource: lead.leadSource
+        },
+        configuredContactEmail
+      );
+      res.status(201).json({
+        lead,
+        notification: {
+          to: notification.to,
+          replyTo: notification.replyTo || null,
+          sent: notification.sent
         }
       });
-      res.json(result);
     } catch (error) {
-      console.error("WhatsApp AI chat error:", error);
-      res.status(500).json({
-        error: error.message || "Assistant is temporarily unavailable. You can still submit your enquiry or chat directly on WhatsApp."
-      });
+      res.status(500).json({ error: error.message || "Unable to save contact lead" });
     }
   });
   app.get("/sitemap.xml", async (req, res) => {
@@ -6171,7 +6867,13 @@ Sitemap: ${base}/sitemap.xml`;
         if (!body.name || typeof body.name !== "string") {
           return res.status(400).json({ error: "Product name is required." });
         }
-        const created = await createProductRecord(body);
+        if (containsDisallowedImageData(body)) {
+          return res.status(400).json({
+            error: "Base64 data URLs and temporary blob URLs are not allowed. Upload product images to server storage first."
+          });
+        }
+        const normalized = normalizeProductImagesPayload(body, true);
+        const created = await createProductRecord(normalized);
         res.status(201).json({ product: created });
       } catch (error) {
         console.error("Create product error:", error);
@@ -6189,7 +6891,14 @@ Sitemap: ${base}/sitemap.xml`;
         if (!Number.isInteger(id) || id <= 0) {
           return res.status(400).json({ error: "Invalid product ID." });
         }
-        const updated = await updateProductRecord(id, req.body || {});
+        const body = req.body || {};
+        if (containsDisallowedImageData(body)) {
+          return res.status(400).json({
+            error: "Base64 data URLs and temporary blob URLs are not allowed. Upload product images to server storage first."
+          });
+        }
+        const normalized = normalizeProductImagesPayload(body, false);
+        const updated = await updateProductRecord(id, normalized);
         if (!updated) {
           return res.status(404).json({ error: "Product not found." });
         }
@@ -6223,10 +6932,11 @@ Sitemap: ${base}/sitemap.xml`;
         if (!Array.isArray(items)) {
           return res.status(400).json({ error: "Expected items array." });
         }
-        for (const item of items) {
-          if (typeof item.id === "number" && typeof item.sortOrder === "number") {
-            await db.update(products).set({ sortOrder: item.sortOrder, updatedAt: /* @__PURE__ */ new Date() }).where(eq3(products.id, item.id));
-          }
+        const updates = items.filter(
+          (item) => typeof item?.id === "number" && typeof item?.sortOrder === "number"
+        ).map((item) => ({ id: item.id, sortOrder: item.sortOrder }));
+        if (updates.length > 0) {
+          await reorderProductRecords(updates);
         }
         res.json({ ok: true });
       } catch (error) {
@@ -6275,8 +6985,10 @@ Sitemap: ${base}/sitemap.xml`;
               "Transit Mode": row["transit"] || "Air & Sea Freight"
             },
             availabilityStatus: row["availability"] || "In Season",
-            primaryImage: `botanical:${slug}`,
-            galleryImages: [],
+            primaryImage: type === "vegetable" ? DEFAULT_VEGETABLE_IMAGE : DEFAULT_FRUIT_IMAGE,
+            galleryImages: [
+              type === "vegetable" ? DEFAULT_VEGETABLE_IMAGE : DEFAULT_FRUIT_IMAGE
+            ],
             imageAlt: `${name} export produce from India`,
             isPublished: (row["published"] || "true").toLowerCase() !== "false"
           }).onConflictDoUpdate({
@@ -6521,6 +7233,93 @@ Sitemap: ${base}/sitemap.xml`;
     }
   );
   app.post(
+    "/api/admin/products/upload",
+    requireAuth,
+    requireRole(["super_admin", "admin", "editor"]),
+    (req, res, next) => {
+      productUpload.array("images", 15)(req, res, (err) => {
+        if (err) {
+          return res.status(400).json({ error: err.message || "Invalid product image upload." });
+        }
+        next();
+      });
+    },
+    async (req, res) => {
+      const files = Array.isArray(req.files) ? req.files : [];
+      if (files.length === 0) {
+        return res.status(400).json({ error: "Please select at least one JPG, PNG, or WebP image." });
+      }
+      const uploadedAssets = [];
+      try {
+        for (const file of files) {
+          const resolved = path.resolve(PRODUCT_UPLOAD_DIR, file.filename);
+          if (!resolved.startsWith(PRODUCT_UPLOAD_DIR + path.sep)) {
+            throw new Error("Blocked invalid product image path.");
+          }
+          const detectedMime = verifyImageMagicBytes(resolved);
+          if (!detectedMime) {
+            try {
+              fs.unlinkSync(resolved);
+            } catch {
+            }
+            return res.status(400).json({
+              error: `Uploaded file "${file.originalname}" is not a valid JPG, PNG, or WEBP image.`
+            });
+          }
+          const url = `/uploads/products/${file.filename}`;
+          const altText = String(
+            req.body?.altText || file.originalname?.replace(/\.[^.]+$/, "") || "Addu Global export product"
+          ).trim();
+          const asset = await createMediaAssetRecord({
+            filename: file.filename,
+            url,
+            mimeType: detectedMime,
+            sizeBytes: file.size,
+            altText
+          });
+          uploadedAssets.push(asset);
+        }
+        res.status(201).json({
+          assets: uploadedAssets,
+          urls: uploadedAssets.map((a) => a.url)
+        });
+      } catch (error) {
+        for (const file of files) {
+          try {
+            safeUnlinkProductFile(`/uploads/products/${file.filename}`);
+          } catch {
+          }
+        }
+        res.status(500).json({ error: error.message || "Product image upload failed" });
+      }
+    }
+  );
+  app.delete(
+    "/api/admin/products/image",
+    requireAuth,
+    requireRole(["super_admin", "admin", "editor"]),
+    async (req, res) => {
+      try {
+        const url = String(req.body?.url || req.query?.url || "").trim();
+        if (!url) {
+          return res.status(400).json({ error: "Image URL is required." });
+        }
+        if (isDisallowedImageString(url)) {
+          return res.status(400).json({ error: "Invalid image URL." });
+        }
+        let removedFromDisk = false;
+        if (url.startsWith("/uploads/products/") || url.startsWith("/uploads/") && !url.startsWith("/uploads/gallery/")) {
+          const unlinkResult = safeUnlinkProductFile(url);
+          removedFromDisk = unlinkResult.removed;
+          await deleteMediaAssetByUrlRecord(url);
+        }
+        res.json({ deleted: true, removedFromDisk });
+      } catch (error) {
+        res.status(500).json({ error: error.message || "Failed to delete product image" });
+      }
+    }
+  );
+  app.post(
     "/api/admin/upload",
     requireAuth,
     requireRole(["super_admin", "admin", "editor"]),
@@ -6541,16 +7340,24 @@ Sitemap: ${base}/sitemap.xml`;
         if (!resolved.startsWith(UPLOADS_DIR + path.sep)) {
           return res.status(400).json({ error: "Invalid upload path." });
         }
+        const detectedMime = verifyImageMagicBytes(resolved);
+        if (!detectedMime) {
+          try {
+            fs.unlinkSync(resolved);
+          } catch {
+          }
+          return res.status(400).json({ error: "Invalid JPG, PNG, or WebP image content." });
+        }
         const url = `/uploads/${req.file.filename}`;
         const altText = String(req.body?.altText || req.file.originalname || "Addu Global produce image");
-        const inserted = await db.insert(mediaAssets).values({
+        const asset = await createMediaAssetRecord({
           filename: req.file.filename,
           url,
-          mimeType: req.file.mimetype,
+          mimeType: detectedMime,
           sizeBytes: req.file.size,
           altText
-        }).returning();
-        res.status(201).json({ asset: inserted[0] });
+        });
+        res.status(201).json({ asset });
       } catch (error) {
         res.status(500).json({ error: error.message || "Image upload failed" });
       }
@@ -6563,14 +7370,19 @@ Sitemap: ${base}/sitemap.xml`;
     async (req, res) => {
       try {
         const id = Number(req.params.id);
-        const existing = await db.select().from(mediaAssets).where(eq3(mediaAssets.id, id)).limit(1);
-        if (existing.length > 0) {
-          const filename = path.basename(existing[0].filename);
-          const resolved = path.resolve(UPLOADS_DIR, filename);
-          if (resolved.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(resolved)) {
-            fs.unlinkSync(resolved);
+        const existing = await getMediaAssetByIdRecord(id);
+        if (existing) {
+          const url = String(existing.url || "");
+          if (url.startsWith("/uploads/products/")) {
+            safeUnlinkProductFile(url);
+          } else {
+            const filename = path.basename(existing.filename);
+            const resolved = path.resolve(UPLOADS_DIR, filename);
+            if (resolved.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(resolved)) {
+              fs.unlinkSync(resolved);
+            }
           }
-          await db.delete(mediaAssets).where(eq3(mediaAssets.id, id));
+          await deleteMediaAssetRecord(id);
         }
         res.json({ deleted: true });
       } catch (error) {
@@ -6643,8 +7455,10 @@ Sitemap: ${base}/sitemap.xml`;
           exportDestinations: Array.isArray(ext.exportDestinations) ? ext.exportDestinations : ["Dubai, UAE"],
           specifications: ext.specifications && typeof ext.specifications === "object" ? ext.specifications : { "Verification Status": "Draft \u2014 Review before publishing" },
           availabilityStatus: "In Season",
-          primaryImage: `botanical:${slugify(name)}`,
-          galleryImages: [],
+          primaryImage: type === "vegetable" ? DEFAULT_VEGETABLE_IMAGE : DEFAULT_FRUIT_IMAGE,
+          galleryImages: [
+            type === "vegetable" ? DEFAULT_VEGETABLE_IMAGE : DEFAULT_FRUIT_IMAGE
+          ],
           imageAlt: `${name} export from India`,
           isPublished: false,
           isFeatured: false,

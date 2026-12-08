@@ -2,12 +2,15 @@ import React, { useMemo, useState } from 'react';
 import { ArrowRight, Leaf, Search, Sprout } from 'lucide-react';
 import { Category, Product } from '../types/index.ts';
 import { ProduceVisual } from './ProduceVisual.tsx';
+import { WhatsAppIcon } from './WhatsAppButton.tsx';
+import { buildWhatsAppUrl, COMPANY_CONFIG } from '../config/company.ts';
 
 interface ProductCatalogueProps {
   products: Product[];
   categories: Category[];
   initialType?: 'all' | 'fruit' | 'vegetable';
   isHomepagePreview?: boolean;
+  whatsappNumber?: string;
   onSelectProduct: (slug: string) => void;
   onEnquireProduct: (product: Product) => void;
   onViewAllProducts?: () => void;
@@ -18,6 +21,7 @@ export const ProductCatalogue: React.FC<ProductCatalogueProps> = ({
   categories,
   initialType = 'all',
   isHomepagePreview = false,
+  whatsappNumber = COMPANY_CONFIG.whatsappNumber,
   onSelectProduct,
   onEnquireProduct,
   onViewAllProducts,
@@ -270,7 +274,7 @@ export const ProductCatalogue: React.FC<ProductCatalogueProps> = ({
                     {product.shortDescription}
                   </p>
 
-                  <div className="mt-4 pt-3.5 border-t border-white/10 flex items-center justify-between gap-3 text-sm">
+                  <div className="mt-4 pt-3.5 border-t border-white/10 flex items-center justify-between gap-2 text-sm">
                     <button
                       type="button"
                       onClick={() => onSelectProduct(product.slug)}
@@ -280,13 +284,28 @@ export const ProductCatalogue: React.FC<ProductCatalogueProps> = ({
                       <ArrowRight className="w-4 h-4" />
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => onEnquireProduct(product)}
-                      className="px-4 py-1.5 rounded-[30px] bg-[#FF6D45] hover:bg-[#FF853F] text-white text-xs font-medium transition-colors cursor-pointer"
-                    >
-                      Get Quote
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href={buildWhatsAppUrl(
+                          whatsappNumber,
+                          `Hello Addu Global, I am interested in exporting ${product.name}. Please share more details.`
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Chat on WhatsApp about ${product.name}`}
+                        title={`WhatsApp Enquiry for ${product.name}`}
+                        className="w-8 h-8 rounded-full bg-[#25D366] hover:bg-[#1EBE57] text-white inline-flex items-center justify-center transition-colors shadow-sm"
+                      >
+                        <WhatsAppIcon className="w-4 h-4" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => onEnquireProduct(product)}
+                        className="px-4 py-1.5 rounded-[30px] bg-[#FF6D45] hover:bg-[#FF853F] text-white text-xs font-medium transition-colors cursor-pointer"
+                      >
+                        Get Quote
+                      </button>
+                    </div>
                   </div>
                 </div>
               </article>

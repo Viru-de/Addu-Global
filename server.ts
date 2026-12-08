@@ -27,12 +27,15 @@ import {
   createEnquiryRecord,
   createGalleryImageRecord,
   createLeadRecord,
+  createMediaAssetRecord,
   createOrderRecord,
   createProductRecord,
   createUserRecord,
   deleteBuyerRecord,
   deleteGalleryImageRecord,
   deleteLeadRecord,
+  deleteMediaAssetByUrlRecord,
+  deleteMediaAssetRecord,
   deleteOrderRecord,
   deleteProductRecord,
   ensureSeeded,
@@ -43,6 +46,7 @@ import {
   fetchPublicSiteData,
   findUserByEmail,
   getGalleryImageById,
+  getMediaAssetByIdRecord,
   hasConfiguredAdmin,
   listAdminGalleryImages,
   listBuyers,
@@ -52,6 +56,7 @@ import {
   listPublicGalleryImages,
   logLoginAttempt,
   reorderGalleryImages,
+  reorderProductRecords,
   setupInitialAdmin,
   touchLastLogin,
   updateBuyerRecord,
@@ -62,9 +67,15 @@ import {
   updateUserRecord,
   upsertSettingRecord,
 } from './src/db/store.ts';
+import { DEFAULT_FRUIT_IMAGE, DEFAULT_VEGETABLE_IMAGE } from './src/db/seedData.ts';
 import { createAuthToken, hashPassword, verifyPassword } from './src/lib/auth.ts';
 import { buildCsvDocument, parseCsvText } from './src/lib/csv.ts';
-import { runExportMarketResearch, runWhatsAppAssistantChat } from './src/lib/gemini.ts';
+import { runExportMarketResearch } from './src/lib/gemini.ts';
+import { COMPANY_CONFIG, resolveCompanyEmail } from './src/config/company.ts';
+import {
+  sendContactLeadNotification,
+  sendEnquiryNotification,
+} from './src/lib/mailer.ts';
 import { requireAuth, requireRole } from './src/middleware/auth.ts';
 import type { AuthRequest } from './src/middleware/auth.ts';
 import { createRateLimiter } from './src/middleware/rateLimit.ts';
@@ -105,6 +116,35 @@ function resolveGalleryUploadDir(): string {
 }
 
 const GALLERY_UPLOAD_DIR = resolveGalleryUploadDir();
+
+function resolveProductUploadDir(): string {
+  const envDir = (process.env.PRODUCT_UPLOAD_DIR || '').trim();
+  if (envDir) {
+    const target = path.isAbsolute(envDir) ? envDir : path.resolve(__dirname, envDir);
+    try {
+      fs.mkdirSync(target, { recursive: true });
+      return target;
+    } catch {
+      const fallback = path.resolve(__dirname, 'public_html', 'uploads', 'products');
+      fs.mkdirSync(fallback, { recursive: true });
+      return fallback;
+    }
+  }
+  const hostingerRoot = '/public_html/uploads/products';
+  try {
+    if (fs.existsSync('/public_html')) {
+      fs.mkdirSync(hostingerRoot, { recursive: true });
+      return hostingerRoot;
+    }
+  } catch {
+    // Fallback to project-local public_html/uploads/products
+  }
+  const localDir = path.resolve(__dirname, 'public_html', 'uploads', 'products');
+  fs.mkdirSync(localDir, { recursive: true });
+  return localDir;
+}
+
+const PRODUCT_UPLOAD_DIR = resolveProductUploadDir();
 
 const ALLOWED_IMAGE_MIME_TYPES: Record<string, string> = {
   'image/jpeg': '.jpg',
@@ -161,6 +201,42 @@ const galleryUpload = multer({
   limits: {
     fileSize: 10 * 1024 * 1024,
     files: 20,
+  },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const mimeOk = Boolean(ALLOWED_IMAGE_MIME_TYPES[file.mimetype]);
+    const extOk = ALLOWED_IMAGE_EXTENSIONS.has(ext);
+    if (mimeOk && extOk) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only JPG, JPEG, PNG, and WEBP image files up to 10 MB are allowed.'));
+    }
+  },
+});
+
+const productStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    if (!fs.existsSync(PRODUCT_UPLOAD_DIR)) {
+      fs.mkdirSync(PRODUCT_UPLOAD_DIR, { recursive: true });
+    }
+    cb(null, PRODUCT_UPLOAD_DIR);
+  },
+  filename: (_req, file, cb) => {
+    const rawExt = path.extname(file.originalname || '').toLowerCase();
+    const mappedExt =
+      ALLOWED_IMAGE_EXTENSIONS.has(rawExt) && rawExt !== '.jpeg'
+        ? rawExt
+        : ALLOWED_IMAGE_MIME_TYPES[file.mimetype] || '.jpg';
+    const safeName = `${Date.now()}-${crypto.randomUUID()}${mappedExt}`;
+    cb(null, safeName);
+  },
+});
+
+const productUpload = multer({
+  storage: productStorage,
+  limits: {
+    fileSize: 10 * 1024 * 1024,
+    files: 15,
   },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
@@ -231,6 +307,85 @@ function safeUnlinkGalleryFile(fileName: string): { removed: boolean; missing: b
   }
 }
 
+function safeUnlinkProductFile(fileUrlOrName: string): { removed: boolean; missing: boolean } {
+  const raw = String(fileUrlOrName || '').trim();
+  if (!raw) return { removed: false, missing: true };
+
+  let targetDir: string | null = null;
+  if (raw.startsWith('/uploads/products/')) {
+    targetDir = PRODUCT_UPLOAD_DIR;
+  } else if (raw.startsWith('/uploads/') && !raw.startsWith('/uploads/gallery/')) {
+    targetDir = UPLOADS_DIR;
+  } else {
+    return { removed: false, missing: true };
+  }
+
+  const safeBase = path.basename(raw);
+  if (!safeBase || safeBase === '.' || safeBase === '..') {
+    return { removed: false, missing: true };
+  }
+  const resolved = path.resolve(targetDir, safeBase);
+  if (!resolved.startsWith(targetDir + path.sep)) {
+    throw new Error('Blocked unsafe file deletion path outside product uploads directory.');
+  }
+  try {
+    fs.unlinkSync(resolved);
+    return { removed: true, missing: false };
+  } catch (err: any) {
+    if (err?.code === 'ENOENT') {
+      return { removed: false, missing: true };
+    }
+    throw err;
+  }
+}
+
+function isDisallowedImageString(val: unknown): boolean {
+  if (typeof val !== 'string') return false;
+  const trimmed = val.trim().toLowerCase();
+  return trimmed.startsWith('data:image/') || trimmed.startsWith('blob:');
+}
+
+function containsDisallowedImageData(body: Record<string, any>): boolean {
+  if (isDisallowedImageString(body?.primaryImage)) return true;
+  if (Array.isArray(body?.galleryImages)) {
+    return body.galleryImages.some((item: unknown) => isDisallowedImageString(item));
+  }
+  return false;
+}
+
+function normalizeProductImagesPayload(body: Record<string, any>, isCreate = false): Record<string, any> {
+  const next = { ...body };
+  const fallback =
+    next.type === 'vegetable' ? DEFAULT_VEGETABLE_IMAGE : DEFAULT_FRUIT_IMAGE;
+
+  let normalizedGallery: string[] | undefined;
+  if (Array.isArray(next.galleryImages)) {
+    const seen = new Set<string>();
+    normalizedGallery = [];
+    for (const entry of next.galleryImages) {
+      const s = String(entry || '').trim();
+      if (!s || s.startsWith('botanical:') || seen.has(s)) continue;
+      seen.add(s);
+      normalizedGallery.push(s);
+    }
+    next.galleryImages = normalizedGallery;
+  }
+
+  if (next.primaryImage !== undefined || isCreate) {
+    const rawPrimary = String(next.primaryImage || '').trim();
+    if (!rawPrimary || rawPrimary.startsWith('botanical:')) {
+      next.primaryImage =
+        (normalizedGallery && normalizedGallery[0]) || fallback;
+    } else {
+      next.primaryImage = rawPrimary;
+    }
+    if (normalizedGallery && normalizedGallery.length === 0) {
+      next.galleryImages = [next.primaryImage];
+    }
+  }
+  return next;
+}
+
 function slugify(text: string): string {
   return text
     .toLowerCase()
@@ -264,10 +419,18 @@ async function startServer() {
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true }));
 
-  // Serve persistent uploaded gallery images first, then general uploads
+  // Serve persistent uploaded gallery and product images first, then general uploads
   app.use(
     '/uploads/gallery',
     express.static(GALLERY_UPLOAD_DIR, {
+      maxAge: '7d',
+      fallthrough: false,
+    })
+  );
+
+  app.use(
+    '/uploads/products',
+    express.static(PRODUCT_UPLOAD_DIR, {
       maxAge: '7d',
       fallthrough: false,
     })
@@ -498,6 +661,12 @@ async function startServer() {
   app.get('/api/public/site', async (_req, res) => {
     try {
       const data = await fetchPublicSiteData();
+      if (data?.settings?.contact && typeof data.settings.contact === 'object') {
+        data.settings.contact = {
+          ...data.settings.contact,
+          email: resolveCompanyEmail((data.settings.contact as Record<string, unknown>).email),
+        };
+      }
       res.json(data);
     } catch (error: any) {
       res.status(500).json({ error: error.message || 'Failed to load website data' });
@@ -600,7 +769,40 @@ async function startServer() {
         source: typeof source === 'string' ? source.slice(0, 40) : 'website',
       });
 
-      res.status(201).json({ enquiry: saved });
+      let configuredContactEmail: unknown = COMPANY_CONFIG.officialEmail;
+      try {
+        const site = await fetchPublicSiteData();
+        configuredContactEmail = (site.settings?.contact as Record<string, unknown> | undefined)?.email;
+      } catch {
+        // Fallback safely to centralized official email
+      }
+
+      const notification = await sendEnquiryNotification(
+        {
+          enquiryReference: (saved as any)?.enquiryReference || `ENQ-${saved.id}`,
+          fullName: saved.fullName,
+          companyName: saved.companyName,
+          email: saved.email,
+          whatsappNumber: saved.whatsappNumber,
+          country: saved.country,
+          productName: saved.productName,
+          requiredQuantity: saved.requiredQuantity,
+          targetPrice: (saved as any)?.targetPrice || '',
+          packagingPreference: saved.packagingPreference,
+          message: saved.message || '',
+          source: saved.source,
+        },
+        configuredContactEmail
+      );
+
+      res.status(201).json({
+        enquiry: saved,
+        notification: {
+          to: notification.to,
+          replyTo: notification.replyTo || null,
+          sent: notification.sent,
+        },
+      });
     } catch (error: any) {
       res.status(500).json({ error: error.message || 'Unable to submit enquiry' });
     }
@@ -627,52 +829,38 @@ async function startServer() {
         message: String(message).trim().slice(0, 2000),
         leadSource: String(leadSource || 'website_contact').slice(0, 60),
       });
-      res.status(201).json({ lead });
-    } catch (error: any) {
-      res.status(500).json({ error: error.message || 'Unable to save contact lead' });
-    }
-  });
 
-  app.post('/api/ai/whatsapp-chat', async (req, res) => {
-    try {
-      const { messages } = req.body || {};
-      if (!Array.isArray(messages) || messages.length === 0) {
-        return res.status(400).json({ error: 'Conversation messages are required.' });
+      let configuredContactEmail: unknown = COMPANY_CONFIG.officialEmail;
+      try {
+        const site = await fetchPublicSiteData();
+        configuredContactEmail = (site.settings?.contact as Record<string, unknown> | undefined)?.email;
+      } catch {
+        // Fallback safely to centralized official email
       }
 
-      const sanitizedMessages = messages.slice(-10).map((m: any) => ({
-        role: (m.role === 'assistant' ? 'assistant' : 'user') as 'user' | 'assistant',
-        text: String(m.text || '').slice(0, 800),
-      }));
+      const notification = await sendContactLeadNotification(
+        {
+          name: lead.name,
+          company: lead.company || '',
+          email: lead.email,
+          phone: lead.phone || '',
+          country: lead.country || '',
+          message: lead.message,
+          leadSource: lead.leadSource,
+        },
+        configuredContactEmail
+      );
 
-      const site = await fetchPublicSiteData();
-      const contact = (site.settings.contact || {}) as Record<string, unknown>;
-      const catalogSummary = site.products
-        .map(
-          (p) =>
-            `- ${p.name} (${p.type}, ${p.categoryName}): Varieties [${p.varieties.join(', ')}]; Packaging [${p.packagingOptions.join(', ')}]; Availability: ${p.availabilityStatus}; Markets: ${p.exportDestinations.join(', ')}`
-        )
-        .join('\n');
-
-      const result = await runWhatsAppAssistantChat({
-        messages: sanitizedMessages,
-        catalogSummary,
-        contactInfo: {
-          companyName: String(contact.companyName || 'ADDU GLOBAL'),
-          location: String(contact.locationTitle || 'Risali, Chhattisgarh, India'),
-          whatsappNumber: String(contact.whatsappNumber || '919755848187'),
-          email: String(contact.email || 'exports@adduglobal.com'),
+      res.status(201).json({
+        lead,
+        notification: {
+          to: notification.to,
+          replyTo: notification.replyTo || null,
+          sent: notification.sent,
         },
       });
-
-      res.json(result);
     } catch (error: any) {
-      console.error('WhatsApp AI chat error:', error);
-      res.status(500).json({
-        error:
-          error.message ||
-          'Assistant is temporarily unavailable. You can still submit your enquiry or chat directly on WhatsApp.',
-      });
+      res.status(500).json({ error: error.message || 'Unable to save contact lead' });
     }
   });
 
@@ -1169,7 +1357,14 @@ async function startServer() {
         if (!body.name || typeof body.name !== 'string') {
           return res.status(400).json({ error: 'Product name is required.' });
         }
-        const created = await createProductRecord(body);
+        if (containsDisallowedImageData(body)) {
+          return res.status(400).json({
+            error:
+              'Base64 data URLs and temporary blob URLs are not allowed. Upload product images to server storage first.',
+          });
+        }
+        const normalized = normalizeProductImagesPayload(body, true);
+        const created = await createProductRecord(normalized);
         res.status(201).json({ product: created });
       } catch (error: any) {
         console.error('Create product error:', error);
@@ -1188,7 +1383,15 @@ async function startServer() {
         if (!Number.isInteger(id) || id <= 0) {
           return res.status(400).json({ error: 'Invalid product ID.' });
         }
-        const updated = await updateProductRecord(id, req.body || {});
+        const body = req.body || {};
+        if (containsDisallowedImageData(body)) {
+          return res.status(400).json({
+            error:
+              'Base64 data URLs and temporary blob URLs are not allowed. Upload product images to server storage first.',
+          });
+        }
+        const normalized = normalizeProductImagesPayload(body, false);
+        const updated = await updateProductRecord(id, normalized);
         if (!updated) {
           return res.status(404).json({ error: 'Product not found.' });
         }
@@ -1224,13 +1427,13 @@ async function startServer() {
         if (!Array.isArray(items)) {
           return res.status(400).json({ error: 'Expected items array.' });
         }
-        for (const item of items) {
-          if (typeof item.id === 'number' && typeof item.sortOrder === 'number') {
-            await db
-              .update(products)
-              .set({ sortOrder: item.sortOrder, updatedAt: new Date() })
-              .where(eq(products.id, item.id));
-          }
+        const updates = items
+          .filter(
+            (item: any) => typeof item?.id === 'number' && typeof item?.sortOrder === 'number'
+          )
+          .map((item: any) => ({ id: item.id, sortOrder: item.sortOrder }));
+        if (updates.length > 0) {
+          await reorderProductRecords(updates);
         }
         res.json({ ok: true });
       } catch (error: any) {
@@ -1294,8 +1497,11 @@ async function startServer() {
                 'Transit Mode': row['transit'] || 'Air & Sea Freight',
               },
               availabilityStatus: row['availability'] || 'In Season',
-              primaryImage: `botanical:${slug}`,
-              galleryImages: [],
+              primaryImage:
+                type === 'vegetable' ? DEFAULT_VEGETABLE_IMAGE : DEFAULT_FRUIT_IMAGE,
+              galleryImages: [
+                type === 'vegetable' ? DEFAULT_VEGETABLE_IMAGE : DEFAULT_FRUIT_IMAGE,
+              ],
               imageAlt: `${name} export produce from India`,
               isPublished: (row['published'] || 'true').toLowerCase() !== 'false',
             })
@@ -1576,6 +1782,102 @@ async function startServer() {
     }
   );
 
+  // Multi-Image Product Upload to Hostinger Permanent Storage (/uploads/products)
+  app.post(
+    '/api/admin/products/upload',
+    requireAuth,
+    requireRole(['super_admin', 'admin', 'editor']),
+    (req, res, next) => {
+      productUpload.array('images', 15)(req, res, (err: any) => {
+        if (err) {
+          return res.status(400).json({ error: err.message || 'Invalid product image upload.' });
+        }
+        next();
+      });
+    },
+    async (req: AuthRequest, res) => {
+      const files = (Array.isArray(req.files) ? req.files : []) as Express.Multer.File[];
+      if (files.length === 0) {
+        return res.status(400).json({ error: 'Please select at least one JPG, PNG, or WebP image.' });
+      }
+
+      const uploadedAssets = [];
+      try {
+        for (const file of files) {
+          const resolved = path.resolve(PRODUCT_UPLOAD_DIR, file.filename);
+          if (!resolved.startsWith(PRODUCT_UPLOAD_DIR + path.sep)) {
+            throw new Error('Blocked invalid product image path.');
+          }
+          const detectedMime = verifyImageMagicBytes(resolved);
+          if (!detectedMime) {
+            try {
+              fs.unlinkSync(resolved);
+            } catch {
+              // ignore cleanup failure
+            }
+            return res.status(400).json({
+              error: `Uploaded file "${file.originalname}" is not a valid JPG, PNG, or WEBP image.`,
+            });
+          }
+
+          const url = `/uploads/products/${file.filename}`;
+          const altText = String(
+            req.body?.altText || file.originalname?.replace(/\.[^.]+$/, '') || 'Addu Global export product'
+          ).trim();
+          const asset = await createMediaAssetRecord({
+            filename: file.filename,
+            url,
+            mimeType: detectedMime,
+            sizeBytes: file.size,
+            altText,
+          });
+          uploadedAssets.push(asset);
+        }
+
+        res.status(201).json({
+          assets: uploadedAssets,
+          urls: uploadedAssets.map((a) => a.url),
+        });
+      } catch (error: any) {
+        for (const file of files) {
+          try {
+            safeUnlinkProductFile(`/uploads/products/${file.filename}`);
+          } catch {
+            // ignore cleanup failure
+          }
+        }
+        res.status(500).json({ error: error.message || 'Product image upload failed' });
+      }
+    }
+  );
+
+  // Delete an uploaded product image from permanent Hostinger storage and media_assets
+  app.delete(
+    '/api/admin/products/image',
+    requireAuth,
+    requireRole(['super_admin', 'admin', 'editor']),
+    async (req, res) => {
+      try {
+        const url = String(req.body?.url || req.query?.url || '').trim();
+        if (!url) {
+          return res.status(400).json({ error: 'Image URL is required.' });
+        }
+        if (isDisallowedImageString(url)) {
+          return res.status(400).json({ error: 'Invalid image URL.' });
+        }
+        let removedFromDisk = false;
+        if (url.startsWith('/uploads/products/') || (url.startsWith('/uploads/') && !url.startsWith('/uploads/gallery/'))) {
+          const unlinkResult = safeUnlinkProductFile(url);
+          removedFromDisk = unlinkResult.removed;
+          await deleteMediaAssetByUrlRecord(url);
+        }
+        res.json({ deleted: true, removedFromDisk });
+      } catch (error: any) {
+        res.status(500).json({ error: error.message || 'Failed to delete product image' });
+      }
+    }
+  );
+
   // Persistent Image Upload & Media Library
   app.post(
     '/api/admin/upload',
@@ -1598,21 +1900,27 @@ async function startServer() {
         if (!resolved.startsWith(UPLOADS_DIR + path.sep)) {
           return res.status(400).json({ error: 'Invalid upload path.' });
         }
+        const detectedMime = verifyImageMagicBytes(resolved);
+        if (!detectedMime) {
+          try {
+            fs.unlinkSync(resolved);
+          } catch {
+            // ignore
+          }
+          return res.status(400).json({ error: 'Invalid JPG, PNG, or WebP image content.' });
+        }
 
         const url = `/uploads/${req.file.filename}`;
         const altText = String(req.body?.altText || req.file.originalname || 'Addu Global produce image');
-        const inserted = await db
-          .insert(mediaAssets)
-          .values({
-            filename: req.file.filename,
-            url,
-            mimeType: req.file.mimetype,
-            sizeBytes: req.file.size,
-            altText,
-          })
-          .returning();
+        const asset = await createMediaAssetRecord({
+          filename: req.file.filename,
+          url,
+          mimeType: detectedMime,
+          sizeBytes: req.file.size,
+          altText,
+        });
 
-        res.status(201).json({ asset: inserted[0] });
+        res.status(201).json({ asset });
       } catch (error: any) {
         res.status(500).json({ error: error.message || 'Image upload failed' });
       }
@@ -1626,14 +1934,19 @@ async function startServer() {
     async (req, res) => {
       try {
         const id = Number(req.params.id);
-        const existing = await db.select().from(mediaAssets).where(eq(mediaAssets.id, id)).limit(1);
-        if (existing.length > 0) {
-          const filename = path.basename(existing[0].filename);
-          const resolved = path.resolve(UPLOADS_DIR, filename);
-          if (resolved.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(resolved)) {
-            fs.unlinkSync(resolved);
+        const existing = await getMediaAssetByIdRecord(id);
+        if (existing) {
+          const url = String(existing.url || '');
+          if (url.startsWith('/uploads/products/')) {
+            safeUnlinkProductFile(url);
+          } else {
+            const filename = path.basename(existing.filename);
+            const resolved = path.resolve(UPLOADS_DIR, filename);
+            if (resolved.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(resolved)) {
+              fs.unlinkSync(resolved);
+            }
           }
-          await db.delete(mediaAssets).where(eq(mediaAssets.id, id));
+          await deleteMediaAssetRecord(id);
         }
         res.json({ deleted: true });
       } catch (error: any) {
@@ -1735,8 +2048,11 @@ async function startServer() {
                 ? ext.specifications
                 : { 'Verification Status': 'Draft — Review before publishing' },
             availabilityStatus: 'In Season',
-            primaryImage: `botanical:${slugify(name)}`,
-            galleryImages: [],
+            primaryImage:
+              type === 'vegetable' ? DEFAULT_VEGETABLE_IMAGE : DEFAULT_FRUIT_IMAGE,
+            galleryImages: [
+              type === 'vegetable' ? DEFAULT_VEGETABLE_IMAGE : DEFAULT_FRUIT_IMAGE,
+            ],
             imageAlt: `${name} export from India`,
             isPublished: false,
             isFeatured: false,

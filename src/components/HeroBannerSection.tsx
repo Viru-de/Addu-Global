@@ -4,9 +4,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Globe,
-  MessageCircle,
 } from 'lucide-react';
 import { HeroBanner, HeroConfigSettings } from '../types/index.ts';
+import { WhatsAppIcon } from './WhatsAppButton.tsx';
+import { buildWhatsAppUrl } from '../config/company.ts';
 
 interface HeroBannerSectionProps {
   banners: HeroBanner[];
@@ -281,14 +282,12 @@ export const HeroBannerSection: React.FC<HeroBannerSectionProps> = ({
 
             {whatsappRaw && (
               <a
-                href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
-                  'Hello ADDU GLOBAL, I would like to discuss wholesale fresh fruit & vegetable exports from India.'
-                )}`}
+                href={buildWhatsAppUrl(whatsappDigits)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-5 py-3.5 sm:py-4 rounded-[45px] border border-[#FF6D45]/55 bg-[#0C2318]/65 backdrop-blur-xs text-white text-xs sm:text-sm font-medium hover:border-[#FF6D45] hover:bg-[#FF6D45] transition-all duration-300 inline-flex items-center gap-2.5"
+                className="px-5 py-3.5 sm:py-4 rounded-[45px] border border-[#25D366]/70 bg-[#25D366]/90 backdrop-blur-xs text-white text-xs sm:text-sm font-semibold hover:bg-[#1EBE57] hover:border-[#1EBE57] transition-all duration-300 inline-flex items-center gap-2.5 shadow-lg shadow-black/20"
               >
-                <MessageCircle className="w-4 h-4 text-[#FF853F]" />
+                <WhatsAppIcon className="w-4 h-4 text-white shrink-0" />
                 <span className="font-mono">{whatsappRaw}</span>
               </a>
             )}

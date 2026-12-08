@@ -22,6 +22,6 @@ INSERT IGNORE INTO `site_settings` (`section_key`, `data`) VALUES
   'addressLine', 'Risali Sector, Bhilai-Durg Export Coordination Desk, Chhattisgarh 490006, India',
   'phone', '+91 97558 48187',
   'whatsappNumber', '919755848187',
-  'email', 'exports@adduglobal.com',
+  'email', 'info@adduglobal.com',
   'businessHours', 'Mon - Sat · 09:00 AM - 07:00 PM IST'
 ));

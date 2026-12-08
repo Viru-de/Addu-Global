@@ -1,3 +1,5 @@
+import { COMPANY_CONFIG } from '../config/company.ts';
+
 export const HERO_BANNER_DESKTOP_IMAGE = '/src/assets/images/addu_hero_export_showcase_1796299843448.jpg';
 export const HERO_BANNER_MOBILE_IMAGE = '/src/assets/images/addu_hero_mobile_clean_1796299866916.jpg';
 export const HERO_IMAGE = '/src/assets/images/hero_export_logistics_1796298156856.jpg';
@@ -11,6 +13,40 @@ export const VEG_STUDIO_IMAGE = '/src/assets/images/veg_onion_chilli_ginger_1796
 export const GALLERY_VEG_IMAGE = '/src/assets/images/gallery_vegetable_grading_1796298158363.jpg';
 export const PROCESS_CARGO_IMAGE = '/src/assets/images/process_coldchain_cargo_1796298157239.jpg';
 export const MISSION_ORCHARD_IMAGE = '/src/assets/images/mission_orchard_harvest_1796298157393.jpg';
+
+export const POMEGRANATE_IMAGE = '/src/assets/images/product_bhagwa_pomegranate_1796727634636.jpg';
+export const GRAPES_IMAGE = '/src/assets/images/product_table_grapes_1796727635291.jpg';
+export const ONION_IMAGE = '/src/assets/images/product_nashik_onion_1796727633992.jpg';
+export const CHILLI_IMAGE = '/src/assets/images/product_green_chilli_1796727636467.jpg';
+export const GINGER_IMAGE = '/src/assets/images/product_fresh_ginger_1796727636212.jpg';
+export const OKRA_IMAGE = '/src/assets/images/product_green_okra_1796727636319.jpg';
+
+export const BANANA_IMAGE = '/src/assets/images/products/indian-cavendish-banana.jpg';
+export const APPLE_IMAGE = '/src/assets/images/products/indian-apple.jpg';
+export const ORANGE_IMAGE = '/src/assets/images/products/indian-nagpur-orange.jpg';
+export const PAPAYA_IMAGE = '/src/assets/images/products/indian-papaya.jpg';
+export const WATERMELON_IMAGE = '/src/assets/images/products/indian-watermelon.jpg';
+export const GUAVA_IMAGE = '/src/assets/images/products/indian-guava.jpg';
+export const PINEAPPLE_IMAGE = '/src/assets/images/products/indian-pineapple.jpg';
+export const LEMON_IMAGE = '/src/assets/images/products/indian-lemon.jpg';
+export const SWEET_LIME_IMAGE = '/src/assets/images/products/indian-sweet-lime.jpg';
+export const POTATO_IMAGE = '/src/assets/images/products/indian-potato-export.jpg';
+export const TOMATO_IMAGE = '/src/assets/images/products/indian-tomato-export.jpg';
+export const GARLIC_IMAGE = '/src/assets/images/products/indian-garlic-export.jpg';
+export const GREEN_PEAS_IMAGE = '/src/assets/images/products/indian-green-peas.jpg';
+export const CAULIFLOWER_IMAGE = '/src/assets/images/products/indian-cauliflower.jpg';
+export const CABBAGE_IMAGE = '/src/assets/images/products/indian-cabbage.jpg';
+export const CARROT_IMAGE = '/src/assets/images/products/indian-carrot.jpg';
+export const CAPSICUM_IMAGE = '/src/assets/images/products/indian-capsicum.jpg';
+export const CUCUMBER_IMAGE = '/src/assets/images/products/indian-cucumber.jpg';
+export const DRUMSTICK_IMAGE = '/src/assets/images/products/indian-drumstick-moringa.jpg';
+
+export const DEFAULT_FRUIT_IMAGE = MANGO_IMAGE;
+export const DEFAULT_VEGETABLE_IMAGE = HERO_PRODUCE_IMAGE;
+export const LEGACY_SHARED_PRODUCT_IMAGES = new Set([
+  POMEGRANATE_GRAPES_IMAGE,
+  VEG_STUDIO_IMAGE,
+]);
 
 export const SEED_CATEGORIES = [
   // 6 Fruit Categories
@@ -199,8 +235,8 @@ export const SEED_PRODUCTS = [
       'Brix Level': '14° – 16° Brix',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: POMEGRANATE_GRAPES_IMAGE,
-    galleryImages: [POMEGRANATE_GRAPES_IMAGE, PACKAGING_IMAGE],
+    primaryImage: POMEGRANATE_IMAGE,
+    galleryImages: [POMEGRANATE_IMAGE, PACKAGING_IMAGE],
     imageAlt: 'Fresh ruby-red Indian Bhagwa pomegranate cut open showing crimson arils',
     isFeatured: true,
     sortOrder: 2,
@@ -229,9 +265,9 @@ export const SEED_PRODUCTS = [
       'Packaging Note': 'SO2 pad lined for extended transit',
     },
     availabilityStatus: 'In Season',
-    primaryImage: POMEGRANATE_GRAPES_IMAGE,
-    galleryImages: [POMEGRANATE_GRAPES_IMAGE, HERO_IMAGE],
-    imageAlt: 'Fresh green Thompson seedless Indian table grapes on travertine surface',
+    primaryImage: GRAPES_IMAGE,
+    galleryImages: [GRAPES_IMAGE, HERO_IMAGE],
+    imageAlt: 'Fresh green Thompson seedless Indian table grapes on wooden table',
     isFeatured: true,
     sortOrder: 3,
     seoTitle: 'Indian Thompson Seedless Grapes Exporter | Addu Global',
@@ -259,8 +295,8 @@ export const SEED_PRODUCTS = [
       'Calibration': '39 – 46 grade',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: 'botanical:banana',
-    galleryImages: [HERO_IMAGE],
+    primaryImage: BANANA_IMAGE,
+    galleryImages: [BANANA_IMAGE],
     imageAlt: 'Fresh Indian G9 Cavendish export bananas',
     isFeatured: true,
     sortOrder: 4,
@@ -288,8 +324,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Reefer Container & Air Freight',
     },
     availabilityStatus: 'Seasonal Pre-Order',
-    primaryImage: 'botanical:apple',
-    galleryImages: [],
+    primaryImage: APPLE_IMAGE,
+    galleryImages: [APPLE_IMAGE],
     imageAlt: 'Fresh red Indian apples from mountain orchards',
     isFeatured: false,
     sortOrder: 5,
@@ -317,8 +353,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Reefer Sea & Air Freight',
     },
     availabilityStatus: 'In Season',
-    primaryImage: 'botanical:orange',
-    galleryImages: [],
+    primaryImage: ORANGE_IMAGE,
+    galleryImages: [ORANGE_IMAGE],
     imageAlt: 'Fresh Nagpur mandarin oranges from central India',
     isFeatured: false,
     sortOrder: 6,
@@ -346,8 +382,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Air Freight',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: 'botanical:papaya',
-    galleryImages: [],
+    primaryImage: PAPAYA_IMAGE,
+    galleryImages: [PAPAYA_IMAGE],
     imageAlt: 'Fresh Indian Red Lady papaya fruit',
     isFeatured: false,
     sortOrder: 7,
@@ -375,8 +411,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Reefer Sea Container',
     },
     availabilityStatus: 'In Season',
-    primaryImage: 'botanical:watermelon',
-    galleryImages: [],
+    primaryImage: WATERMELON_IMAGE,
+    galleryImages: [WATERMELON_IMAGE],
     imageAlt: 'Fresh Indian striped and dark green export watermelon',
     isFeatured: false,
     sortOrder: 8,
@@ -404,8 +440,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Air Freight',
     },
     availabilityStatus: 'In Season',
-    primaryImage: 'botanical:guava',
-    galleryImages: [],
+    primaryImage: GUAVA_IMAGE,
+    galleryImages: [GUAVA_IMAGE],
     imageAlt: 'Fresh Indian white and pink guava fruits',
     isFeatured: false,
     sortOrder: 9,
@@ -433,8 +469,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Air Freight & Reefer Container',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: 'botanical:pineapple',
-    galleryImages: [],
+    primaryImage: PINEAPPLE_IMAGE,
+    galleryImages: [PINEAPPLE_IMAGE],
     imageAlt: 'Fresh golden Indian pineapples with green crown',
     isFeatured: false,
     sortOrder: 10,
@@ -462,8 +498,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Air & Sea Reefer',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: 'botanical:lemon',
-    galleryImages: [],
+    primaryImage: LEMON_IMAGE,
+    galleryImages: [LEMON_IMAGE],
     imageAlt: 'Fresh Indian Kagzi lemons',
     isFeatured: false,
     sortOrder: 11,
@@ -491,8 +527,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Reefer Sea & Air Freight',
     },
     availabilityStatus: 'In Season',
-    primaryImage: 'botanical:sweet-lime',
-    galleryImages: [],
+    primaryImage: SWEET_LIME_IMAGE,
+    galleryImages: [SWEET_LIME_IMAGE],
     imageAlt: 'Fresh Indian Mosambi sweet limes',
     isFeatured: false,
     sortOrder: 12,
@@ -523,8 +559,8 @@ export const SEED_PRODUCTS = [
       'Curing': 'Well-cured, dry neck, tight skin',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: VEG_STUDIO_IMAGE,
-    galleryImages: [VEG_STUDIO_IMAGE, PACKAGING_IMAGE],
+    primaryImage: ONION_IMAGE,
+    galleryImages: [ONION_IMAGE, GALLERY_VEG_IMAGE],
     imageAlt: 'Fresh cured Indian Nashik red onions for wholesale export',
     isFeatured: true,
     sortOrder: 1,
@@ -552,8 +588,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Reefer Sea Container',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: 'botanical:potato',
-    galleryImages: [],
+    primaryImage: POTATO_IMAGE,
+    galleryImages: [POTATO_IMAGE],
     imageAlt: 'Fresh Indian table potatoes graded for export',
     isFeatured: false,
     sortOrder: 2,
@@ -580,8 +616,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Air Freight & Regional Reefer',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: 'botanical:tomato',
-    galleryImages: [HERO_IMAGE],
+    primaryImage: TOMATO_IMAGE,
+    galleryImages: [TOMATO_IMAGE],
     imageAlt: 'Fresh crimson Indian tomatoes',
     isFeatured: false,
     sortOrder: 3,
@@ -609,8 +645,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Air Freight',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: VEG_STUDIO_IMAGE,
-    galleryImages: [VEG_STUDIO_IMAGE, HERO_IMAGE],
+    primaryImage: CHILLI_IMAGE,
+    galleryImages: [CHILLI_IMAGE, PACKAGING_IMAGE],
     imageAlt: 'Fresh glossy Indian G4 green chillies',
     isFeatured: true,
     sortOrder: 4,
@@ -637,8 +673,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Air Freight & Reefer Container',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: VEG_STUDIO_IMAGE,
-    galleryImages: [VEG_STUDIO_IMAGE],
+    primaryImage: GINGER_IMAGE,
+    galleryImages: [GINGER_IMAGE, GALLERY_VEG_IMAGE],
     imageAlt: 'Fresh aromatic Indian ginger rhizomes',
     isFeatured: true,
     sortOrder: 5,
@@ -666,8 +702,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Sea Container & Air Freight',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: 'botanical:garlic',
-    galleryImages: [],
+    primaryImage: GARLIC_IMAGE,
+    galleryImages: [GARLIC_IMAGE],
     imageAlt: 'Fresh cured Indian garlic bulbs',
     isFeatured: false,
     sortOrder: 6,
@@ -695,8 +731,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Air Freight',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: VEG_STUDIO_IMAGE,
-    galleryImages: [VEG_STUDIO_IMAGE],
+    primaryImage: OKRA_IMAGE,
+    galleryImages: [OKRA_IMAGE, GALLERY_VEG_IMAGE],
     imageAlt: 'Fresh tender Indian green okra pods',
     isFeatured: true,
     sortOrder: 7,
@@ -723,8 +759,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Air Freight',
     },
     availabilityStatus: 'Seasonal Pre-Order',
-    primaryImage: 'botanical:peas',
-    galleryImages: [],
+    primaryImage: GREEN_PEAS_IMAGE,
+    galleryImages: [GREEN_PEAS_IMAGE],
     imageAlt: 'Fresh sweet Indian green peas in pods',
     isFeatured: false,
     sortOrder: 8,
@@ -752,8 +788,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Air Freight',
     },
     availabilityStatus: 'In Season',
-    primaryImage: 'botanical:cauliflower',
-    galleryImages: [],
+    primaryImage: CAULIFLOWER_IMAGE,
+    galleryImages: [CAULIFLOWER_IMAGE],
     imageAlt: 'Fresh compact white Indian cauliflower heads',
     isFeatured: false,
     sortOrder: 9,
@@ -781,8 +817,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Reefer Sea & Air Freight',
     },
     availabilityStatus: 'In Season',
-    primaryImage: 'botanical:cabbage',
-    galleryImages: [],
+    primaryImage: CABBAGE_IMAGE,
+    galleryImages: [CABBAGE_IMAGE],
     imageAlt: 'Fresh crisp Indian green cabbage',
     isFeatured: false,
     sortOrder: 10,
@@ -809,8 +845,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Air & Reefer Sea Freight',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: 'botanical:carrot',
-    galleryImages: [],
+    primaryImage: CARROT_IMAGE,
+    galleryImages: [CARROT_IMAGE],
     imageAlt: 'Fresh washed Indian orange carrots',
     isFeatured: false,
     sortOrder: 11,
@@ -838,8 +874,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Air Freight',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: 'botanical:capsicum',
-    galleryImages: [],
+    primaryImage: CAPSICUM_IMAGE,
+    galleryImages: [CAPSICUM_IMAGE],
     imageAlt: 'Fresh glossy Indian green, red, and yellow capsicum bell peppers',
     isFeatured: false,
     sortOrder: 12,
@@ -866,8 +902,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Air Freight',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: 'botanical:cucumber',
-    galleryImages: [],
+    primaryImage: CUCUMBER_IMAGE,
+    galleryImages: [CUCUMBER_IMAGE],
     imageAlt: 'Fresh crisp Indian green cucumbers',
     isFeatured: false,
     sortOrder: 13,
@@ -895,8 +931,8 @@ export const SEED_PRODUCTS = [
       'Transit Mode': 'Air Freight',
     },
     availabilityStatus: 'Year-Round',
-    primaryImage: 'botanical:drumstick',
-    galleryImages: [],
+    primaryImage: DRUMSTICK_IMAGE,
+    galleryImages: [DRUMSTICK_IMAGE],
     imageAlt: 'Fresh Indian PKM-1 moringa drumsticks',
     isFeatured: false,
     sortOrder: 14,
@@ -1452,7 +1488,7 @@ export const SEED_SITE_SETTINGS: Record<string, Record<string, unknown>> = {
     locationTitle: 'Risali, Chhattisgarh, India',
     addressLine: 'Risali, Chhattisgarh, India',
     phone: '+91 97558 48187',
-    email: 'exports@adduglobal.com',
+    email: COMPANY_CONFIG.officialEmail,
     whatsappNumber: '919755848187',
     businessHours: 'Monday – Saturday · 09:00 AM – 07:00 PM IST',
     latitude: 21.1865,
@@ -1465,10 +1501,8 @@ export const SEED_SITE_SETTINGS: Record<string, Record<string, unknown>> = {
   whatsapp: {
     enabled: true,
     businessName: 'ADDU GLOBAL Export Desk',
-    whatsappNumber: '919755848187',
-    greeting:
-      'Welcome to ADDU GLOBAL ("Freshness Beyond Borders."). Ask about our fresh Indian fruits, vegetables, export packaging, or share your wholesale requirement.',
-    cloudApiEnabled: false,
+    whatsappNumber: COMPANY_CONFIG.whatsappNumber,
+    defaultMessage: COMPANY_CONFIG.whatsappDefaultMessage,
   },
   seo: {
     siteTitle: 'ADDU GLOBAL – Freshness Beyond Borders. | Indian Fresh Produce Exporter',

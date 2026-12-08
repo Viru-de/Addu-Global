@@ -387,8 +387,7 @@ export interface SiteSettingsMap {
     enabled?: boolean;
     businessName?: string;
     whatsappNumber?: string;
-    greeting?: string;
-    cloudApiEnabled?: boolean;
+    defaultMessage?: string;
   };
   seo?: {
     siteTitle?: string;

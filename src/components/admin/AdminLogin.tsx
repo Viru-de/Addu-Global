@@ -156,7 +156,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@adduglobal.com"
+                  placeholder="info@adduglobal.com"
                   className={inputCls}
                 />
               </div>

@@ -31,18 +31,22 @@ import {
 } from './queries.ts';
 import { checkMysqlHealth, extractDatabaseError, shouldUseMysql } from './mysql.ts';
 import { memoryStore } from './memoryStore.ts';
+import { DEFAULT_FRUIT_IMAGE, DEFAULT_VEGETABLE_IMAGE } from './seedData.ts';
 import {
   mysqlConvertEnquiryToOrder,
   mysqlCreateBuyer,
   mysqlCreateEnquiry,
   mysqlCreateGalleryImage,
   mysqlCreateLead,
+  mysqlCreateMediaAsset,
   mysqlCreateOrder,
   mysqlCreateProduct,
   mysqlCreateUser,
   mysqlDeleteBuyer,
   mysqlDeleteGalleryImage,
   mysqlDeleteLead,
+  mysqlDeleteMediaAsset,
+  mysqlDeleteMediaAssetByUrl,
   mysqlDeleteOrder,
   mysqlDeleteProduct,
   mysqlEnsureSeeded,
@@ -50,6 +54,7 @@ import {
   mysqlGetBlogBySlug,
   mysqlGetDashboardOverview,
   mysqlGetGalleryImageById,
+  mysqlGetMediaAssetById,
   mysqlGetProductBySlug,
   mysqlGetPublicSiteData,
   mysqlGetUserByEmail,
@@ -63,6 +68,7 @@ import {
   mysqlListPublicGalleryImages,
   mysqlRecordLoginActivity,
   mysqlReorderGalleryImages,
+  mysqlReorderProducts,
   mysqlSetupInitialAdmin,
   mysqlUpdateBuyer,
   mysqlUpdateGalleryImage,
@@ -785,6 +791,19 @@ export async function createProductRecord(body: Record<string, any>) {
     if (catRows.length > 0) categoryName = catRows[0].name;
   }
 
+  const cleanedGallery = Array.isArray(body.galleryImages)
+    ? body.galleryImages
+        .map((img: unknown) => String(img || '').trim())
+        .filter((img: string) => Boolean(img) && !img.startsWith('data:image/') && !img.startsWith('blob:'))
+    : [];
+  const rawPrimary = String(body.primaryImage || '').trim();
+  const fallbackImg =
+    body.type === 'vegetable' ? DEFAULT_VEGETABLE_IMAGE : DEFAULT_FRUIT_IMAGE;
+  const resolvedPrimary =
+    rawPrimary && !rawPrimary.startsWith('data:image/') && !rawPrimary.startsWith('blob:')
+      ? rawPrimary
+      : cleanedGallery[0] || fallbackImg;
+
   const inserted = await db
     .insert(products)
     .values({
@@ -808,8 +827,8 @@ export async function createProductRecord(body: Record<string, any>) {
       status: String(body.status || (body.isPublished !== false ? 'Active' : 'Draft')),
       showPrice: Boolean(body.showPrice),
       priceText: String(body.priceText || ''),
-      primaryImage: String(body.primaryImage || `botanical:${uniqueSlug}`),
-      galleryImages: Array.isArray(body.galleryImages) ? body.galleryImages : [],
+      primaryImage: resolvedPrimary,
+      galleryImages: cleanedGallery.length > 0 ? cleanedGallery : [resolvedPrimary],
       imageAlt: String(body.imageAlt || `${body.name} export from India`),
       isPublished: body.isPublished !== undefined ? Boolean(body.isPublished) : true,
       isFeatured: Boolean(body.isFeatured),
@@ -879,6 +898,23 @@ export async function updateProductRecord(id: number, body: Record<string, any>)
 export async function deleteProductRecord(id: number) {
   if (await shouldUseMysql()) return mysqlDeleteProduct(id);
   await db.delete(products).where(eq(products.id, id));
+}
+
+export async function reorderProductRecords(items: Array<{ id: number; sortOrder: number }>) {
+  if (await shouldUseMysql()) return mysqlReorderProducts(items);
+  if (shouldUseMemoryStore()) {
+    for (const item of items) {
+      const p = memoryStore.products.find((pr) => pr.id === item.id);
+      if (p) p.sortOrder = item.sortOrder;
+    }
+    return;
+  }
+  for (const item of items) {
+    await db
+      .update(products)
+      .set({ sortOrder: item.sortOrder, updatedAt: new Date() })
+      .where(eq(products.id, item.id));
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1398,4 +1434,69 @@ export async function reorderGalleryImages(items: Array<{ id: number; displayOrd
       .set({ displayOrder: item.displayOrder, updatedAt: new Date() })
       .where(eq(galleryImages.id, item.id));
   }
+}
+
+// ---------------------------------------------------------------------------
+// MEDIA ASSETS (DB-AGNOSTIC PRODUCT & SITE MEDIA TRACKING)
+// ---------------------------------------------------------------------------
+
+export async function createMediaAssetRecord(input: {
+  filename: string;
+  url: string;
+  mimeType: string;
+  sizeBytes: number;
+  altText: string;
+}) {
+  if (await shouldUseMysql()) return mysqlCreateMediaAsset(input);
+  if (shouldUseMemoryStore()) {
+    const item = {
+      id: memoryStore.nextId('mediaAssets'),
+      filename: input.filename,
+      url: input.url,
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes,
+      altText: input.altText,
+      createdAt: new Date(),
+    };
+    memoryStore.mediaAssets.push(item);
+    return item;
+  }
+  const inserted = await db
+    .insert(mediaAssets)
+    .values({
+      filename: input.filename,
+      url: input.url,
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes,
+      altText: input.altText,
+    })
+    .returning();
+  return inserted[0];
+}
+
+export async function getMediaAssetByIdRecord(id: number) {
+  if (await shouldUseMysql()) return mysqlGetMediaAssetById(id);
+  if (shouldUseMemoryStore()) {
+    return memoryStore.mediaAssets.find((m) => m.id === id) || null;
+  }
+  const rows = await db.select().from(mediaAssets).where(eq(mediaAssets.id, id)).limit(1);
+  return rows[0] || null;
+}
+
+export async function deleteMediaAssetRecord(id: number) {
+  if (await shouldUseMysql()) return mysqlDeleteMediaAsset(id);
+  if (shouldUseMemoryStore()) {
+    memoryStore.mediaAssets = memoryStore.mediaAssets.filter((m) => m.id !== id);
+    return;
+  }
+  await db.delete(mediaAssets).where(eq(mediaAssets.id, id));
+}
+
+export async function deleteMediaAssetByUrlRecord(url: string) {
+  if (await shouldUseMysql()) return mysqlDeleteMediaAssetByUrl(url);
+  if (shouldUseMemoryStore()) {
+    memoryStore.mediaAssets = memoryStore.mediaAssets.filter((m) => m.url !== url);
+    return;
+  }
+  await db.delete(mediaAssets).where(eq(mediaAssets.url, url));
 }

@@ -20,6 +20,7 @@ import {
   Testimonial,
 } from '../../types/index.ts';
 import { TestimonialsVerificationSection } from './AdminBlogsGalleryPanel.tsx';
+import { COMPANY_CONFIG, resolveCompanyEmail } from '../../config/company.ts';
 
 export type ContentSectionMode =
   | 'website-content'
@@ -78,9 +79,13 @@ export const AdminContentPanel: React.FC<AdminContentPanelProps> = ({
   const [qualityDraft, setQualityDraft] = useState<any>(() =>
     structuredClone(settings.quality || {})
   );
-  const [contactDraft, setContactDraft] = useState<any>(() =>
-    structuredClone(settings.contact || {})
-  );
+  const [contactDraft, setContactDraft] = useState<any>(() => {
+    const base = structuredClone(settings.contact || {}) as Record<string, any>;
+    return {
+      ...base,
+      email: resolveCompanyEmail(base.email),
+    };
+  });
   const [whatsappDraft, setWhatsappDraft] = useState<any>(() =>
     structuredClone(settings.whatsapp || {})
   );
@@ -1113,9 +1118,17 @@ export const AdminContentPanel: React.FC<AdminContentPanelProps> = ({
       {mode === 'whatsapp' && (
         <div className="bg-white border border-[#153D2C]/12 rounded-sm p-6 space-y-4">
           {renderSaveHeader(
-            'WhatsApp & AI Assistant Settings',
-            'Configure the WhatsApp desk number (+91 97558 48187), assistant greeting, and floating widget.',
-            () => saveSection('whatsapp', whatsappDraft)
+            'WhatsApp Direct Contact Settings',
+            'Configure the official WhatsApp number (+91 97558 48187), pre-filled enquiry message, and floating WhatsApp button visibility.',
+            () =>
+              saveSection('whatsapp', {
+                enabled: whatsappDraft.enabled !== false,
+                businessName: whatsappDraft.businessName || 'ADDU GLOBAL Export Desk',
+                whatsappNumber:
+                  whatsappDraft.whatsappNumber || COMPANY_CONFIG.whatsappNumber,
+                defaultMessage:
+                  whatsappDraft.defaultMessage || COMPANY_CONFIG.whatsappDefaultMessage,
+              })
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1127,6 +1140,7 @@ export const AdminContentPanel: React.FC<AdminContentPanelProps> = ({
                 onChange={(e) =>
                   setWhatsappDraft({ ...whatsappDraft, businessName: e.target.value })
                 }
+                placeholder="ADDU GLOBAL Export Desk"
                 className="w-full px-3 py-2 text-sm border border-[#153D2C]/20 rounded-sm"
               />
             </div>
@@ -1140,22 +1154,40 @@ export const AdminContentPanel: React.FC<AdminContentPanelProps> = ({
                 onChange={(e) =>
                   setWhatsappDraft({ ...whatsappDraft, whatsappNumber: e.target.value })
                 }
+                placeholder={COMPANY_CONFIG.whatsappNumber}
                 className="w-full px-3 py-2 text-sm font-mono border border-[#153D2C]/20 rounded-sm"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold mb-1">Assistant Welcome Message</label>
+            <label className="block text-xs font-semibold mb-1">
+              Pre-filled WhatsApp Enquiry Message
+            </label>
             <textarea
               rows={3}
-              value={whatsappDraft.greeting || ''}
-              onChange={(e) =>
-                setWhatsappDraft({ ...whatsappDraft, greeting: e.target.value })
+              value={
+                whatsappDraft.defaultMessage ?? COMPANY_CONFIG.whatsappDefaultMessage
               }
+              onChange={(e) =>
+                setWhatsappDraft({ ...whatsappDraft, defaultMessage: e.target.value })
+              }
+              placeholder={COMPANY_CONFIG.whatsappDefaultMessage}
               className="w-full px-3 py-2 text-sm border border-[#153D2C]/20 rounded-sm"
             />
           </div>
+
+          <label className="inline-flex items-center gap-2 text-sm text-[#0B4654] font-medium cursor-pointer pt-1">
+            <input
+              type="checkbox"
+              checked={whatsappDraft.enabled !== false}
+              onChange={(e) =>
+                setWhatsappDraft({ ...whatsappDraft, enabled: e.target.checked })
+              }
+              className="w-4 h-4 accent-[#25D366]"
+            />
+            <span>Show floating WhatsApp contact button across all public pages</span>
+          </label>
         </div>
       )}
 
@@ -1232,6 +1264,7 @@ export const AdminContentPanel: React.FC<AdminContentPanelProps> = ({
                 onChange={(e) =>
                   setContactDraft({ ...contactDraft, email: e.target.value })
                 }
+                placeholder={COMPANY_CONFIG.officialEmail}
                 className="w-full px-3 py-2 text-sm border border-[#153D2C]/20 rounded-sm"
               />
             </div>

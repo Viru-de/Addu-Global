@@ -4,18 +4,28 @@ import {
   ArrowRight,
   Check,
   Globe2,
-  MessageCircle,
+  Mail,
   PackageCheck,
 } from 'lucide-react';
 import { Product } from '../types/index.ts';
 import { ProduceVisual } from './ProduceVisual.tsx';
 import { EnquiryForm } from './EnquiryForm.tsx';
+import { WhatsAppIcon } from './WhatsAppButton.tsx';
 import { applySeoMeta } from '../lib/seo.ts';
+import {
+  buildCompanyMailto,
+  buildWhatsAppUrl,
+  COMPANY_CONFIG,
+  resolveCompanyEmail,
+  resolveWhatsAppNumber,
+} from '../config/company.ts';
 
 interface ProductDetailPageProps {
   slug: string;
   allProducts: Product[];
   whatsappNumber: string;
+  whatsappDefaultMessage?: string;
+  companyEmail?: string;
   onNavigate: (path: string) => void;
 }
 
@@ -23,8 +33,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   slug,
   allProducts,
   whatsappNumber,
+  whatsappDefaultMessage = COMPANY_CONFIG.whatsappDefaultMessage,
+  companyEmail = COMPANY_CONFIG.officialEmail,
   onNavigate,
 }) => {
+  const resolvedEmail = resolveCompanyEmail(companyEmail);
   const [product, setProduct] = useState<Product | null>(
     () => allProducts.find((p) => p.slug === slug) || null
   );
@@ -33,9 +46,15 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   const [loading, setLoading] = useState(!product);
 
   useEffect(() => {
+    const matched = allProducts.find((p) => p.slug === slug) || null;
+    setProduct(matched);
+    setSelectedImage(matched?.primaryImage || '');
+  }, [slug, allProducts]);
+
+  useEffect(() => {
     let active = true;
     const load = async () => {
-      setLoading(true);
+      setLoading((prev) => prev && !allProducts.some((p) => p.slug === slug));
       try {
         const res = await fetch(`/api/public/products/${encodeURIComponent(slug)}`);
         if (res.ok) {
@@ -142,10 +161,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   ];
   const activeImg = selectedImage || product.primaryImage;
   const specEntries = Object.entries(product.specifications || {});
-  const cleanWa = whatsappNumber.replace(/[^0-9]/g, '') || '919755848187';
-  const waHref = `https://wa.me/${cleanWa}?text=${encodeURIComponent(
-    `Hello ADDU GLOBAL, I would like export quotation details for ${product.name}.`
-  )}`;
+  const cleanWa = resolveWhatsAppNumber(whatsappNumber);
+  const waHref = buildWhatsAppUrl(
+    cleanWa,
+    `Hello Addu Global, I am interested in your export product (${product.name}). Please share more details.`
+  );
 
   return (
     <div className="py-10 lg:py-16 bg-[#0B4654]">
@@ -241,10 +261,17 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 href={waHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-6 py-3.5 rounded-[45px] border border-[#0B4654]/25 bg-white text-[#0B4654] text-sm font-medium hover:border-[#FF6D45] hover:text-[#FF6D45] transition-colors inline-flex items-center gap-2"
+                className="px-6 py-3.5 rounded-[45px] bg-[#25D366] hover:bg-[#1EBE57] text-white text-sm font-semibold transition-colors inline-flex items-center gap-2.5 shadow-sm"
               >
-                <MessageCircle className="w-4 h-4" />
+                <WhatsAppIcon className="w-4 h-4 shrink-0" />
                 <span>WhatsApp Enquiry</span>
+              </a>
+              <a
+                href={buildCompanyMailto(`Export Quotation – ${product.name}`, undefined, resolvedEmail)}
+                className="px-5 py-3.5 rounded-[45px] border border-[#0B4654]/20 bg-white text-[#0B4654] text-sm font-medium hover:border-[#FF6D45] hover:text-[#FF6D45] transition-colors inline-flex items-center gap-2"
+              >
+                <Mail className="w-4 h-4 text-[#FF6D45]" />
+                <span>{resolvedEmail}</span>
               </a>
             </div>
 
@@ -331,7 +358,14 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               Enquire About {product.name}
             </h2>
             <p className="text-sm text-[#4D6459] mt-1">
-              Share your destination country, carton configuration, and approximate volume.
+              Share your destination country, carton configuration, and approximate volume, or email{' '}
+              <a
+                href={buildCompanyMailto(`Export Enquiry – ${product.name}`, undefined, resolvedEmail)}
+                className="font-semibold text-[#0B4654] hover:text-[#FF6D45] underline"
+              >
+                {resolvedEmail}
+              </a>
+              .
             </p>
           </div>
           <EnquiryForm
@@ -339,6 +373,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             defaultProduct={product}
             source="product_page"
             whatsappNumber={cleanWa}
+            whatsappMessage={whatsappDefaultMessage}
           />
         </div>
 

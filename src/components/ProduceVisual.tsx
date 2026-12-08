@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface ProduceVisualProps {
   src: string;
@@ -142,6 +142,10 @@ export const ProduceVisual: React.FC<ProduceVisualProps> = ({
   className = '',
 }) => {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   const isBotanical = !src || src.startsWith('botanical:') || failed;
 

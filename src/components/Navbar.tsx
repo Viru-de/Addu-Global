@@ -5,10 +5,17 @@ import {
   Mail,
   MapPin,
   Menu,
-  MessageCircle,
   Phone,
   X,
 } from 'lucide-react';
+import {
+  buildCompanyMailto,
+  buildWhatsAppUrl,
+  COMPANY_CONFIG,
+  resolveCompanyEmail,
+  resolveWhatsAppNumber,
+} from '../config/company.ts';
+import { WhatsAppIcon } from './WhatsAppButton.tsx';
 
 interface NavbarProps {
   currentPath: string;
@@ -18,29 +25,31 @@ interface NavbarProps {
   email?: string;
   phone?: string;
   whatsappNumber?: string;
+  whatsappDefaultMessage?: string;
   onNavigate: (path: string) => void;
   onRequestQuote: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   currentPath,
-  companyName = 'ADDU GLOBAL',
-  tagline = 'Freshness Beyond Borders.',
-  locationTitle = 'Risali, Chhattisgarh, India',
-  email = 'exports@adduglobal.com',
-  phone = '+91 97558 48187',
-  whatsappNumber = '919755848187',
+  companyName = COMPANY_CONFIG.companyName,
+  tagline = COMPANY_CONFIG.tagline,
+  locationTitle = COMPANY_CONFIG.locationTitle,
+  email = COMPANY_CONFIG.officialEmail,
+  phone = COMPANY_CONFIG.phone,
+  whatsappNumber = COMPANY_CONFIG.whatsappNumber,
+  whatsappDefaultMessage = COMPANY_CONFIG.whatsappDefaultMessage,
   onNavigate,
   onRequestQuote,
 }) => {
+  const resolvedEmail = resolveCompanyEmail(email);
+  const mailtoHref = buildCompanyMailto(undefined, undefined, resolvedEmail);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [productsMenuOpen, setProductsMenuOpen] = useState(false);
   const [mobileProductsOpen, setMobileProductsOpen] = useState(false);
 
-  const cleanWa = (whatsappNumber || phone).replace(/[^0-9]/g, '') || '919755848187';
-  const waHref = `https://wa.me/${cleanWa}?text=${encodeURIComponent(
-    'Hello ADDU GLOBAL, I would like to enquire about bulk fresh fruits & vegetables export.'
-  )}`;
+  const cleanWa = resolveWhatsAppNumber(whatsappNumber || phone);
+  const waHref = buildWhatsAppUrl(cleanWa, whatsappDefaultMessage);
 
   const handleLink = (path: string) => {
     setMobileOpen(false);
@@ -97,11 +106,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span>{locationTitle}</span>
               </span>
               <a
-                href={`mailto:${email}`}
+                href={mailtoHref}
                 className="inline-flex items-center gap-2 hover:text-[#0C2318] transition-colors whitespace-nowrap font-medium"
               >
                 <Mail className="w-3.5 h-3.5 text-white shrink-0" />
-                <span>{email}</span>
+                <span>{resolvedEmail}</span>
               </a>
             </div>
             <div className="flex items-center gap-5 shrink-0">
@@ -500,9 +509,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => setMobileOpen(false)}
-              className="w-full min-h-[46px] py-3 px-5 rounded-[45px] bg-[#0B4654] hover:bg-[#15505E] text-white text-sm font-medium inline-flex items-center justify-center gap-2.5 transition-colors"
+              className="w-full min-h-[46px] py-3 px-5 rounded-[45px] bg-[#25D366] hover:bg-[#1EBE57] text-white text-sm font-semibold inline-flex items-center justify-center gap-2.5 transition-colors shadow-sm"
             >
-              <MessageCircle className="w-4 h-4 text-[#FF6D45]" />
+              <WhatsAppIcon className="w-4 h-4 shrink-0" />
               <span>WhatsApp Export Enquiry</span>
             </a>
 
@@ -515,11 +524,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span>{phone}</span>
               </a>
               <a
-                href={`mailto:${email}`}
+                href={mailtoHref}
                 className="flex items-center gap-2 hover:text-[#0B4654] py-0.5 truncate"
               >
                 <Mail className="w-3.5 h-3.5 text-[#FF6D45] shrink-0" />
-                <span className="truncate">{email}</span>
+                <span className="truncate">{resolvedEmail}</span>
               </a>
               <p className="flex items-center gap-2 pt-0.5">
                 <MapPin className="w-3.5 h-3.5 text-[#FF6D45] shrink-0" />

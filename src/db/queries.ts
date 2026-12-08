@@ -1,6 +1,7 @@
 import { asc, desc, eq, sql } from 'drizzle-orm';
 import { db, isDatabaseConfigured } from './index.ts';
 import { memoryStore } from './memoryStore.ts';
+import { COMPANY_CONFIG, resolveCompanyEmail } from '../config/company.ts';
 import {
   blogs,
   categories,
@@ -17,6 +18,7 @@ import {
   users,
 } from './schema.ts';
 import {
+  LEGACY_SHARED_PRODUCT_IMAGES,
   SEED_BLOGS,
   SEED_CATEGORIES,
   SEED_GALLERY,
@@ -62,7 +64,13 @@ export async function ensureDatabaseSeeded(): Promise<void> {
 
         // Seed products if empty, or ensure split Alphonso + Kesar Mango exists cleanly
         const existingProds = await db
-          .select({ id: products.id, slug: products.slug, name: products.name })
+          .select({
+            id: products.id,
+            slug: products.slug,
+            name: products.name,
+            primaryImage: products.primaryImage,
+            galleryImages: products.galleryImages,
+          })
           .from(products);
 
         if (existingProds.length === 0) {
@@ -161,6 +169,44 @@ export async function ensureDatabaseSeeded(): Promise<void> {
               })
               .where(eq(products.id, combinedMango.id));
           }
+
+          // Upgrade any existing products still using botanical placeholders or shared collage photos
+          const seedBySlug = new Map(SEED_PRODUCTS.map((sp) => [sp.slug, sp]));
+          for (const existing of existingProds) {
+            const seedMatch = seedBySlug.get(existing.slug);
+            if (!seedMatch) continue;
+            const curPrimary = String(existing.primaryImage || '').trim();
+            const needsPrimaryUpgrade =
+              !curPrimary ||
+              curPrimary.startsWith('botanical:') ||
+              LEGACY_SHARED_PRODUCT_IMAGES.has(curPrimary);
+            const curGallery = Array.isArray(existing.galleryImages)
+              ? existing.galleryImages
+              : [];
+            const hasLegacyGallery = curGallery.some(
+              (img) => !img || img.startsWith('botanical:') || LEGACY_SHARED_PRODUCT_IMAGES.has(img)
+            );
+            if (needsPrimaryUpgrade || hasLegacyGallery) {
+              const cleanedGallery = needsPrimaryUpgrade
+                ? seedMatch.galleryImages
+                : curGallery.filter(
+                    (img) =>
+                      Boolean(img) &&
+                      !img.startsWith('botanical:') &&
+                      !LEGACY_SHARED_PRODUCT_IMAGES.has(img)
+                  );
+              await db
+                .update(products)
+                .set({
+                  primaryImage: needsPrimaryUpgrade ? seedMatch.primaryImage : curPrimary,
+                  galleryImages:
+                    cleanedGallery.length > 0 ? cleanedGallery : seedMatch.galleryImages,
+                  ...(needsPrimaryUpgrade ? { imageAlt: seedMatch.imageAlt } : {}),
+                  updatedAt: new Date(),
+                })
+                .where(eq(products.id, existing.id));
+            }
+          }
         }
 
         // Seed Blogs if empty or missing any default seed post
@@ -201,22 +247,29 @@ export async function ensureDatabaseSeeded(): Promise<void> {
               .onConflictDoNothing();
           } else if (key === 'contact') {
             const cur = existingMap.get('contact') || {};
-            if (
+            const needsPhoneUpgrade =
               cur.phone === '+91 90000 00000' ||
-              cur.whatsappNumber === '919000000000'
-            ) {
+              cur.whatsappNumber === '919000000000';
+            const resolvedEmail = resolveCompanyEmail(cur.email);
+            const needsEmailUpgrade = cur.email !== resolvedEmail;
+
+            if (needsPhoneUpgrade || needsEmailUpgrade) {
               await db
                 .update(siteSettings)
                 .set({
                   data: {
                     ...value,
                     ...cur,
-                    companyName: 'ADDU GLOBAL',
-                    tagline: 'Freshness Beyond Borders.',
-                    supportingTagline:
-                      "Connecting India's Finest Harvests to Global Markets.",
-                    phone: '+91 97558 48187',
-                    whatsappNumber: '919755848187',
+                    ...(needsPhoneUpgrade
+                      ? {
+                          companyName: COMPANY_CONFIG.companyName,
+                          tagline: COMPANY_CONFIG.tagline,
+                          supportingTagline: COMPANY_CONFIG.supportingTagline,
+                          phone: COMPANY_CONFIG.phone,
+                          whatsappNumber: COMPANY_CONFIG.whatsappNumber,
+                        }
+                      : {}),
+                    email: resolvedEmail,
                   },
                   updatedAt: new Date(),
                 })
@@ -224,14 +277,24 @@ export async function ensureDatabaseSeeded(): Promise<void> {
             }
           } else if (key === 'whatsapp') {
             const cur = existingMap.get('whatsapp') || {};
-            if (cur.whatsappNumber === '919000000000') {
+            if (cur.whatsappNumber === '919000000000' || 'cloudApiEnabled' in cur || !cur.defaultMessage) {
+              const cleaned = { ...cur };
+              delete cleaned.cloudApiEnabled;
+              delete cleaned.greeting;
               await db
                 .update(siteSettings)
                 .set({
                   data: {
                     ...value,
-                    ...cur,
-                    whatsappNumber: '919755848187',
+                    ...cleaned,
+                    whatsappNumber:
+                      cur.whatsappNumber && cur.whatsappNumber !== '919000000000'
+                        ? cur.whatsappNumber
+                        : COMPANY_CONFIG.whatsappNumber,
+                    defaultMessage:
+                      typeof cur.defaultMessage === 'string' && cur.defaultMessage.trim()
+                        ? cur.defaultMessage
+                        : COMPANY_CONFIG.whatsappDefaultMessage,
                   },
                   updatedAt: new Date(),
                 })

@@ -676,7 +676,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         required
                         value={inviteEmail}
                         onChange={(e) => setInviteEmail(e.target.value)}
-                        placeholder="team.member@adduglobal.com"
+                        placeholder="info@adduglobal.com"
                         className="w-full px-3 py-2 text-sm border border-[#153D2C]/20 rounded-sm"
                       />
                     </div>

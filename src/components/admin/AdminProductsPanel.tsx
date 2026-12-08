@@ -1,17 +1,31 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Download,
   ExternalLink,
   ImagePlus,
   Plus,
+  RefreshCw,
+  Star,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { Category, MediaAsset, Product } from '../../types/index.ts';
 import { ProduceVisual } from '../ProduceVisual.tsx';
+
+interface StagedProductFile {
+  id: string;
+  file: File;
+  previewUrl: string;
+  makePrimary: boolean;
+}
+
+const DEFAULT_NEW_FRUIT_IMAGE = '/src/assets/images/fruit_alphonso_mango_1796296868409.jpg';
+const DEFAULT_NEW_VEG_IMAGE = '/src/assets/images/hero_fresh_produce_1796296867169.jpg';
 
 interface AdminProductsPanelProps {
   mode: 'products' | 'fruit-categories' | 'vegetable-categories' | 'media';
@@ -35,6 +49,9 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'fruit' | 'vegetable'>('all');
   const [editingProduct, setEditingProduct] = useState<Partial<Product> | null>(null);
+  const [stagedImages, setStagedImages] = useState<StagedProductFile[]>([]);
+  const stagedRef = useRef<StagedProductFile[]>([]);
+  stagedRef.current = stagedImages;
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [csvImportOpen, setCsvImportOpen] = useState(false);
@@ -49,6 +66,28 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({
   // Specification editor helpers
   const [specKey, setSpecKey] = useState('');
   const [specVal, setSpecVal] = useState('');
+
+  useEffect(() => {
+    return () => {
+      for (const s of stagedRef.current) {
+        URL.revokeObjectURL(s.previewUrl);
+      }
+    };
+  }, []);
+
+  const clearStagedImages = () => {
+    setStagedImages((prev) => {
+      for (const s of prev) {
+        URL.revokeObjectURL(s.previewUrl);
+      }
+      return [];
+    });
+  };
+
+  const closeProductEditor = () => {
+    clearStagedImages();
+    setEditingProduct(null);
+  };
 
   const uploadImageFile = async (file: File, altText?: string): Promise<string | null> => {
     setUploading(true);
@@ -72,7 +111,132 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({
     }
   };
 
+  const uploadMultipleProductImages = async (
+    files: File[],
+    altText?: string
+  ): Promise<string[]> => {
+    if (files.length === 0) return [];
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      for (const file of files) {
+        fd.append('images', file);
+      }
+      if (altText) fd.append('altText', altText);
+      const res = await authFetch('/api/admin/products/upload', {
+        method: 'POST',
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Product image upload failed');
+      return Array.isArray(data.urls) ? data.urls : [];
+    } catch (err: any) {
+      setFeedback(err.message || 'Product image upload failed');
+      return [];
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleDeleteServerProductImage = async (targetUrl: string) => {
+    if (!editingProduct) return;
+    const cleanedUrl = targetUrl.trim();
+    if (
+      cleanedUrl.startsWith('/uploads/products/') ||
+      (cleanedUrl.startsWith('/uploads/') && !cleanedUrl.startsWith('/uploads/gallery/'))
+    ) {
+      try {
+        await authFetch('/api/admin/products/image', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: cleanedUrl }),
+        });
+      } catch {
+        // Still remove reference from the product form even if file was already removed
+      }
+    }
+
+    const nextGallery = (editingProduct.galleryImages || []).filter(
+      (img) => img !== cleanedUrl
+    );
+    let nextPrimary = editingProduct.primaryImage || '';
+    if (nextPrimary === cleanedUrl) {
+      nextPrimary =
+        nextGallery[0] ||
+        (editingProduct.type === 'vegetable'
+          ? DEFAULT_NEW_VEG_IMAGE
+          : DEFAULT_NEW_FRUIT_IMAGE);
+    }
+    setEditingProduct({
+      ...editingProduct,
+      primaryImage: nextPrimary,
+      galleryImages: nextGallery.length > 0 ? nextGallery : nextPrimary ? [nextPrimary] : [],
+    });
+    setFeedback('Image removed from product photography. Click Save Product to publish changes.');
+  };
+
+  const handleStageProductFiles = (files: FileList | null, makeFirstPrimary = false) => {
+    if (!files || files.length === 0) return;
+    const validFiles: File[] = [];
+    for (const file of Array.from(files)) {
+      if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type)) {
+        setFeedback(`Skipped "${file.name}": only JPG, PNG, and WebP images are supported.`);
+        continue;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        setFeedback(`Skipped "${file.name}": max size is 10 MB per image.`);
+        continue;
+      }
+      validFiles.push(file);
+    }
+    if (validFiles.length === 0) return;
+
+    const staged: StagedProductFile[] = validFiles.map((file, idx) => ({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      file,
+      previewUrl: URL.createObjectURL(file),
+      makePrimary: makeFirstPrimary && idx === 0,
+    }));
+
+    setStagedImages((prev) => {
+      if (makeFirstPrimary) {
+        return [
+          ...prev.map((p) => ({ ...p, makePrimary: false })),
+          ...staged,
+        ];
+      }
+      return [...prev, ...staged];
+    });
+  };
+
+  const handleUploadStagedNow = async () => {
+    if (!editingProduct || stagedImages.length === 0) return;
+    const urls = await uploadMultipleProductImages(
+      stagedImages.map((s) => s.file),
+      editingProduct.name
+    );
+    if (urls.length === 0) return;
+    const primaryIdx = stagedImages.findIndex((s) => s.makePrimary);
+    const existingGallery = (editingProduct.galleryImages || []).filter(Boolean);
+    const mergedGallery = Array.from(
+      new Set([...existingGallery, ...urls])
+    );
+    const nextPrimary =
+      primaryIdx >= 0 && urls[primaryIdx]
+        ? urls[primaryIdx]
+        : editingProduct.primaryImage || mergedGallery[0] || urls[0];
+
+    setEditingProduct({
+      ...editingProduct,
+      primaryImage: nextPrimary,
+      galleryImages: mergedGallery,
+    });
+    clearStagedImages();
+    setFeedback(`Uploaded ${urls.length} product image(s) to Hostinger storage. Review and click Save Product.`);
+  };
+
   const openNewProduct = () => {
+    clearStagedImages();
     const defaultCat = categories.find((c) => c.type === 'fruit');
     setEditingProduct({
       name: '',
@@ -97,8 +261,8 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({
       status: 'Active',
       showPrice: false,
       priceText: '',
-      primaryImage: 'botanical:apple',
-      galleryImages: [],
+      primaryImage: DEFAULT_NEW_FRUIT_IMAGE,
+      galleryImages: [DEFAULT_NEW_FRUIT_IMAGE],
       imageAlt: '',
       isPublished: true,
       isFeatured: false,
@@ -116,19 +280,52 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({
     setSaving(true);
     setFeedback(null);
     try {
-      const isEdit = Boolean(editingProduct.id);
+      let payload: Partial<Product> = { ...editingProduct };
+
+      if (
+        String(payload.primaryImage || '').trim().startsWith('data:image/') ||
+        (payload.galleryImages || []).some((u) => String(u).trim().startsWith('data:image/'))
+      ) {
+        throw new Error(
+          'Base64 data URLs are not allowed. Please upload images using the file picker.'
+        );
+      }
+
+      if (stagedImages.length > 0) {
+        const uploadedUrls = await uploadMultipleProductImages(
+          stagedImages.map((s) => s.file),
+          editingProduct.name
+        );
+        if (uploadedUrls.length !== stagedImages.length) {
+          throw new Error('Some staged images failed to upload. Please retry.');
+        }
+        const primaryIdx = stagedImages.findIndex((s) => s.makePrimary);
+        const existingGallery = (payload.galleryImages || []).filter(Boolean);
+        const mergedGallery = Array.from(new Set([...existingGallery, ...uploadedUrls]));
+        payload = {
+          ...payload,
+          primaryImage:
+            primaryIdx >= 0 && uploadedUrls[primaryIdx]
+              ? uploadedUrls[primaryIdx]
+              : payload.primaryImage || mergedGallery[0] || uploadedUrls[0],
+          galleryImages: mergedGallery,
+        };
+      }
+
+      const isEdit = Boolean(payload.id);
       const url = isEdit
-        ? `/api/admin/products/${editingProduct.id}`
+        ? `/api/admin/products/${payload.id}`
         : '/api/admin/products';
       const res = await authFetch(url, {
         method: isEdit ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editingProduct),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save product');
+      clearStagedImages();
       setEditingProduct(null);
-      setFeedback('Product saved and synced with live website.');
+      setFeedback('Product and photography saved and synced with live website.');
       await onRefresh();
     } catch (err: any) {
       setFeedback(err.message || 'Save failed');
@@ -622,19 +819,33 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-9 rounded overflow-hidden border border-[#153D2C]/10 shrink-0">
+                    <div className="w-14 h-10 rounded overflow-hidden border border-[#153D2C]/15 bg-[#F7F6EF] shrink-0">
                       <ProduceVisual
                         src={product.primaryImage}
-                        alt={product.name}
+                        alt={product.imageAlt || product.name}
                         name={product.name}
                         type={product.type}
                       />
                     </div>
                     <div>
                       <p className="font-semibold text-[#153D2C]">{product.name}</p>
-                      <p className="text-xs font-mono text-[#1C2921]/60">
-                        /products/{product.slug}
-                      </p>
+                      <div className="flex items-center gap-2 text-xs text-[#1C2921]/60">
+                        <span className="font-mono">/products/{product.slug}</span>
+                        <span>·</span>
+                        <span className="font-medium text-[#39834B]">
+                          {Math.max(
+                            1,
+                            Array.from(
+                              new Set(
+                                [product.primaryImage, ...(product.galleryImages || [])].filter(
+                                  Boolean
+                                )
+                              )
+                            ).length
+                          )}{' '}
+                          photo(s)
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </td>
@@ -666,7 +877,10 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setEditingProduct(product)}
+                    onClick={() => {
+                      clearStagedImages();
+                      setEditingProduct(product);
+                    }}
                     className="text-xs font-semibold text-[#153D2C] hover:underline"
                   >
                     Edit
@@ -698,7 +912,7 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({
               </h3>
               <button
                 type="button"
-                onClick={() => setEditingProduct(null)}
+                onClick={closeProductEditor}
                 className="p-1.5 rounded hover:bg-[#F7F6EF]"
               >
                 <X className="w-5 h-5" />
@@ -902,107 +1116,380 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({
               </div>
             </div>
 
-            {/* Images & Upload */}
+            {/* Images, Live Preview & Multi-Image Upload Manager */}
             <div className="border-t border-[#153D2C]/10 pt-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-sm font-bold text-[#153D2C]">
-                  Product Photography
-                </h4>
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#F7F6EF] border border-[#153D2C]/20 text-xs font-semibold text-[#153D2C] rounded cursor-pointer hover:bg-[#153D2C]/10">
-                  <ImagePlus className="w-3.5 h-3.5" />
-                  <span>{uploading ? 'Uploading...' : 'Upload New Primary Photo'}</span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const url = await uploadImageFile(file, editingProduct.name);
-                      if (url) {
-                        setEditingProduct({ ...editingProduct, primaryImage: url });
-                      }
-                    }}
-                  />
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    Primary Image URL / Asset
-                  </label>
-                  <input
-                    type="text"
-                    value={editingProduct.primaryImage || ''}
-                    onChange={(e) =>
-                      setEditingProduct({
-                        ...editingProduct,
-                        primaryImage: e.target.value,
-                      })
-                    }
-                    className="w-full px-3 py-2 text-xs font-mono border border-[#153D2C]/20 rounded-md"
-                  />
+                  <h4 className="text-sm font-bold text-[#153D2C]">
+                    Product Photography &amp; Gallery Manager
+                  </h4>
+                  <p className="text-xs text-[#1C2921]/65">
+                    Upload multiple JPG, PNG, or WebP photos (stored permanently on Hostinger), preview before saving, reorder, replace, or select the primary image.
+                  </p>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    Image Alt Text (SEO)
-                  </label>
-                  <input
-                    type="text"
-                    value={editingProduct.imageAlt || ''}
-                    onChange={(e) =>
-                      setEditingProduct({
-                        ...editingProduct,
-                        imageAlt: e.target.value,
-                      })
-                    }
-                    className="w-full px-3 py-2 text-sm border border-[#153D2C]/20 rounded-md"
-                  />
-                </div>
-              </div>
-
-              {/* Additional Gallery Images */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold">
-                    Gallery Images (comma-separated URLs or upload)
-                  </label>
-                  <label className="text-xs font-semibold text-[#39834B] cursor-pointer hover:underline">
-                    + Upload Gallery Photo
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#F7F6EF] border border-[#153D2C]/20 text-xs font-semibold text-[#153D2C] rounded cursor-pointer hover:bg-[#153D2C]/10">
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>{uploading ? 'Uploading...' : 'Replace Primary Photo'}</span>
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
                       className="hidden"
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
+                        e.target.value = '';
                         if (!file) return;
-                        const url = await uploadImageFile(file, editingProduct.name);
-                        if (url) {
+                        const urls = await uploadMultipleProductImages([file], editingProduct.name);
+                        if (urls[0]) {
+                          const prevPrimary = editingProduct.primaryImage;
+                          const nextGallery = Array.from(
+                            new Set([
+                              urls[0],
+                              ...(editingProduct.galleryImages || []).filter(
+                                (g) => g && g !== prevPrimary
+                              ),
+                            ])
+                          );
                           setEditingProduct({
                             ...editingProduct,
-                            galleryImages: [...(editingProduct.galleryImages || []), url],
+                            primaryImage: urls[0],
+                            galleryImages: nextGallery,
                           });
+                          setFeedback('Primary product image updated. Click Save Product to publish.');
                         }
                       }}
                     />
                   </label>
+
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#153D2C] text-white text-xs font-semibold rounded cursor-pointer hover:bg-[#39834B]">
+                    <ImagePlus className="w-3.5 h-3.5" />
+                    <span>Add Multiple Images</span>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        handleStageProductFiles(e.target.files, false);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
                 </div>
-                <input
-                  type="text"
-                  value={(editingProduct.galleryImages || []).join(', ')}
-                  onChange={(e) =>
-                    setEditingProduct({
-                      ...editingProduct,
-                      galleryImages: e.target.value
-                        .split(',')
-                        .map((s) => s.trim())
-                        .filter(Boolean),
-                    })
-                  }
-                  className="w-full px-3 py-2 text-xs font-mono border border-[#153D2C]/20 rounded-md"
-                />
               </div>
+
+              {/* Current Primary Preview + SEO Alt & Path */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start bg-[#F7F6EF]/70 border border-[#153D2C]/10 rounded-lg p-4">
+                <div className="md:col-span-4 space-y-1.5">
+                  <div className="aspect-[4/3] w-full rounded-md overflow-hidden border border-[#153D2C]/15 bg-white relative">
+                    <ProduceVisual
+                      src={editingProduct.primaryImage || ''}
+                      alt={editingProduct.imageAlt || editingProduct.name || 'Product preview'}
+                      name={editingProduct.name || 'Product'}
+                      type={(editingProduct.type as 'fruit' | 'vegetable') || 'fruit'}
+                    />
+                    <span className="absolute top-2 left-2 px-2 py-0.5 bg-[#153D2C]/90 text-white text-[10px] font-semibold rounded">
+                      Primary Photo
+                    </span>
+                  </div>
+                </div>
+
+                <div className="md:col-span-8 space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      Primary Image Path / URL
+                    </label>
+                    <input
+                      type="text"
+                      value={editingProduct.primaryImage || ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          primaryImage: e.target.value,
+                        })
+                      }
+                      placeholder="/uploads/products/..."
+                      className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#153D2C]/20 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      Image Alt Text (SEO &amp; Accessibility)
+                    </label>
+                    <input
+                      type="text"
+                      value={editingProduct.imageAlt || ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          imageAlt: e.target.value,
+                        })
+                      }
+                      placeholder="Descriptive export produce photography alt text"
+                      className="w-full px-3 py-2 text-sm bg-white border border-[#153D2C]/20 rounded-md"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Staged Image Previews Before Saving */}
+              {stagedImages.length > 0 && (
+                <div className="border border-amber-300 bg-amber-50/70 rounded-lg p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-[#153D2C]">
+                        Selected Image Previews ({stagedImages.length}) — Not Uploaded Yet
+                      </p>
+                      <p className="text-[11px] text-[#1C2921]/70">
+                        Preview your selected photos below. They will upload automatically when you click Save Product, or upload now.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleUploadStagedNow}
+                        disabled={uploading}
+                        className="px-3 py-1.5 bg-[#153D2C] text-white text-xs font-semibold rounded hover:bg-[#39834B] disabled:opacity-50"
+                      >
+                        {uploading ? 'Uploading...' : 'Upload Selected Now'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={clearStagedImages}
+                        className="px-2.5 py-1.5 border border-[#153D2C]/20 bg-white text-xs rounded hover:bg-red-50"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                    {stagedImages.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`bg-white rounded-md border overflow-hidden ${
+                          item.makePrimary
+                            ? 'border-[#39834B] ring-2 ring-[#39834B]/30'
+                            : 'border-[#153D2C]/15'
+                        }`}
+                      >
+                        <div className="aspect-[4/3] bg-[#F7F6EF] relative">
+                          <img
+                            src={item.previewUrl}
+                            alt={item.file.name}
+                            className="w-full h-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              URL.revokeObjectURL(item.previewUrl);
+                              setStagedImages((prev) =>
+                                prev.filter((s) => s.id !== item.id)
+                              );
+                            }}
+                            title="Remove selected image"
+                            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/65 text-white flex items-center justify-center hover:bg-red-700"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <div className="p-2 space-y-1.5">
+                          <p className="text-[11px] font-medium truncate text-[#1C2921]">
+                            {item.file.name}
+                          </p>
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-[#1C2921]/60">
+                              {Math.max(1, Math.round(item.file.size / 1024))} KB
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setStagedImages((prev) =>
+                                  prev.map((s) => ({
+                                    ...s,
+                                    makePrimary: s.id === item.id,
+                                  }))
+                                )
+                              }
+                              className={`font-semibold ${
+                                item.makePrimary
+                                  ? 'text-[#39834B]'
+                                  : 'text-[#153D2C] hover:underline'
+                              }`}
+                            >
+                              {item.makePrimary ? '★ Primary' : 'Make Primary'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Saved Gallery Grid (Order, Set Primary, Replace, Delete) */}
+              {(() => {
+                const galleryList = Array.from(
+                  new Set(
+                    [
+                      ...(editingProduct.galleryImages || []),
+                      editingProduct.primaryImage || '',
+                    ].filter(Boolean)
+                  )
+                );
+                return (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-[#153D2C]">
+                        Product Gallery Images ({galleryList.length})
+                      </label>
+                      <span className="text-[11px] text-[#1C2921]/60">
+                        Reorder photos, set primary image, replace, or delete
+                      </span>
+                    </div>
+
+                    {galleryList.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                        {galleryList.map((imgUrl, idx) => {
+                          const isPrimary = editingProduct.primaryImage === imgUrl;
+                          return (
+                            <div
+                              key={`${imgUrl}-${idx}`}
+                              className={`bg-white rounded-md border overflow-hidden flex flex-col justify-between ${
+                                isPrimary
+                                  ? 'border-[#153D2C] ring-2 ring-[#153D2C]/20'
+                                  : 'border-[#153D2C]/15'
+                              }`}
+                            >
+                              <div className="aspect-[4/3] bg-[#F7F6EF] relative">
+                                <img
+                                  src={imgUrl}
+                                  alt={`${editingProduct.name || 'Product'} photo ${idx + 1}`}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                                {isPrimary && (
+                                  <span className="absolute top-1.5 left-1.5 px-2 py-0.5 bg-[#39834B] text-white text-[10px] font-semibold rounded inline-flex items-center gap-1">
+                                    <Star className="w-2.5 h-2.5 fill-current" />
+                                    Primary
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="p-2 space-y-2 border-t border-[#153D2C]/10">
+                                <div className="flex items-center justify-between gap-1">
+                                  <div className="inline-flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={idx === 0}
+                                      onClick={() => {
+                                        const next = [...galleryList];
+                                        [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                                        setEditingProduct({
+                                          ...editingProduct,
+                                          galleryImages: next,
+                                        });
+                                      }}
+                                      title="Move left"
+                                      className="p-1 rounded border border-[#153D2C]/15 hover:bg-[#F7F6EF] disabled:opacity-30"
+                                    >
+                                      <ArrowLeft className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={idx === galleryList.length - 1}
+                                      onClick={() => {
+                                        const next = [...galleryList];
+                                        [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                                        setEditingProduct({
+                                          ...editingProduct,
+                                          galleryImages: next,
+                                        });
+                                      }}
+                                      title="Move right"
+                                      className="p-1 rounded border border-[#153D2C]/15 hover:bg-[#F7F6EF] disabled:opacity-30"
+                                    >
+                                      <ArrowRight className="w-3 h-3" />
+                                    </button>
+                                  </div>
+
+                                  {!isPrimary && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setEditingProduct({
+                                          ...editingProduct,
+                                          primaryImage: imgUrl,
+                                          galleryImages: galleryList,
+                                        })
+                                      }
+                                      className="text-[11px] font-semibold text-[#39834B] hover:underline"
+                                    >
+                                      Set Primary
+                                    </button>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#153D2C]/10 text-[11px]">
+                                  <label className="text-[#153D2C] font-semibold cursor-pointer hover:underline">
+                                    Replace
+                                    <input
+                                      type="file"
+                                      accept="image/jpeg,image/png,image/webp"
+                                      className="hidden"
+                                      onChange={async (e) => {
+                                        const file = e.target.files?.[0];
+                                        e.target.value = '';
+                                        if (!file) return;
+                                        const urls = await uploadMultipleProductImages(
+                                          [file],
+                                          editingProduct.name
+                                        );
+                                        if (urls[0]) {
+                                          if (
+                                            imgUrl.startsWith('/uploads/products/') ||
+                                            (imgUrl.startsWith('/uploads/') &&
+                                              !imgUrl.startsWith('/uploads/gallery/'))
+                                          ) {
+                                            await authFetch('/api/admin/products/image', {
+                                              method: 'DELETE',
+                                              headers: { 'Content-Type': 'application/json' },
+                                              body: JSON.stringify({ url: imgUrl }),
+                                            }).catch(() => {});
+                                          }
+                                          const nextList = galleryList.map((g, i) =>
+                                            i === idx ? urls[0] : g
+                                          );
+                                          setEditingProduct({
+                                            ...editingProduct,
+                                            primaryImage: isPrimary
+                                              ? urls[0]
+                                              : editingProduct.primaryImage,
+                                            galleryImages: nextList,
+                                          });
+                                          setFeedback('Image replaced cleanly.');
+                                        }
+                                      }}
+                                    />
+                                  </label>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteServerProductImage(imgUrl)}
+                                    className="text-red-700 font-semibold hover:underline"
+                                  >
+                                    Delete
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Comma Lists: Varieties, Packaging, Export Destinations */}
@@ -1252,7 +1739,7 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({
             <div className="flex justify-end gap-3 pt-4 border-t border-[#153D2C]/10">
               <button
                 type="button"
-                onClick={() => setEditingProduct(null)}
+                onClick={closeProductEditor}
                 className="px-4 py-2 text-sm border border-[#153D2C]/20 rounded-md"
               >
                 Cancel

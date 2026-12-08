@@ -16,7 +16,6 @@ import {
   Linkedin,
   Mail,
   MapPin,
-  MessageCircle,
   Package,
   Phone,
   Quote,
@@ -45,8 +44,15 @@ import { GalleryPage } from './GalleryPage.tsx';
 import { ExportMarketsMap } from './ExportMarketsMap.tsx';
 import { GoogleLocationMap } from './GoogleLocationMap.tsx';
 import { EnquiryForm } from './EnquiryForm.tsx';
-import { WhatsAppAssistant } from './WhatsAppAssistant.tsx';
+import { FloatingWhatsAppButton, WhatsAppIcon } from './WhatsAppButton.tsx';
 import { applySeoMeta } from '../lib/seo.ts';
+import {
+  buildCompanyMailto,
+  buildWhatsAppUrl,
+  COMPANY_CONFIG,
+  resolveCompanyEmail,
+  resolveWhatsAppNumber,
+} from '../config/company.ts';
 
 interface PublicWebsiteProps {
   currentPath: string;
@@ -128,14 +134,15 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   const activeBlogSlug = blogSlugMatch ? blogSlugMatch[1] : null;
   const isBlogIndex = currentPath === '/blog';
 
-  const whatsappNum =
-    (whatsapp.whatsappNumber || contact.whatsappNumber || '919755848187').replace(
-      /[^0-9]/g,
-      ''
-    );
-  const displayPhone = contact.phone || '+91 97558 48187';
-  const displayEmail = contact.email || 'exports@adduglobal.com';
-  const displayLocation = contact.locationTitle || 'Risali, Chhattisgarh, India';
+  const whatsappNum = resolveWhatsAppNumber(
+    whatsapp.whatsappNumber || contact.whatsappNumber || COMPANY_CONFIG.whatsappNumber
+  );
+  const whatsappDefaultMsg =
+    (typeof whatsapp.defaultMessage === 'string' && whatsapp.defaultMessage.trim()) ||
+    COMPANY_CONFIG.whatsappDefaultMessage;
+  const displayPhone = contact.phone || COMPANY_CONFIG.phone;
+  const displayEmail = resolveCompanyEmail(contact.email);
+  const displayLocation = contact.locationTitle || COMPANY_CONFIG.locationTitle;
 
   useEffect(() => {
     if (activeProductSlug || activeBlogSlug || isBlogIndex) return;
@@ -179,6 +186,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
           telephone: displayPhone,
           email: displayEmail,
           contactType: 'sales',
+          url: `${window.location.origin}/contact`,
         },
       },
     });
@@ -630,6 +638,23 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                         </span>
                       </div>
                     </a>
+
+                    <a
+                      href={buildCompanyMailto(undefined, undefined, displayEmail)}
+                      className="flex items-center gap-3 group"
+                    >
+                      <span className="w-12 h-12 rounded-full bg-[#15505E] group-hover:bg-[#FF6D45] text-white flex items-center justify-center transition-colors shrink-0">
+                        <Mail className="w-5 h-5" />
+                      </span>
+                      <div>
+                        <span className="block text-xs text-[#4D6459]">
+                          Email Export Desk
+                        </span>
+                        <span className="text-base font-semibold text-[#0C2318] group-hover:text-[#FF6D45] transition-colors">
+                          {displayEmail}
+                        </span>
+                      </div>
+                    </a>
                   </div>
                 </div>
               </div>
@@ -673,6 +698,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
               categories={categories}
               initialType={initialCatalogueType}
               isHomepagePreview={showHomeAllSections}
+              whatsappNumber={whatsappNum}
               onSelectProduct={(slug) => onNavigate(`/products/${slug}`)}
               onEnquireProduct={(prod) => scrollToEnquiry(prod)}
               onViewAllProducts={() => onNavigate('/products')}
@@ -1023,7 +1049,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                       <p className="text-xl font-semibold mt-1">
                         {contact.companyName || 'ADDU GLOBAL'} · {displayLocation}
                       </p>
-                      <div className="mt-3 flex flex-wrap gap-4 text-xs text-[#F0FDFE]">
+                      <div className="mt-3 flex flex-wrap items-center gap-3.5 text-xs text-[#F0FDFE]">
                         <a
                           href={`tel:${displayPhone.replace(/\s+/g, '')}`}
                           className="inline-flex items-center gap-1.5 hover:text-[#FF6D45] tabular-nums"
@@ -1032,11 +1058,20 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                           <span>{displayPhone}</span>
                         </a>
                         <a
-                          href={`mailto:${displayEmail}`}
+                          href={buildCompanyMailto('Export Consultation Enquiry – ADDU GLOBAL', undefined, displayEmail)}
                           className="inline-flex items-center gap-1.5 hover:text-[#FF6D45]"
                         >
                           <Mail className="w-3.5 h-3.5 text-[#FF6D45]" />
                           <span>{displayEmail}</span>
+                        </a>
+                        <a
+                          href={buildWhatsAppUrl(whatsappNum, whatsappDefaultMsg)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#25D366] hover:bg-[#1EBE57] text-white font-semibold transition-colors shadow-sm"
+                        >
+                          <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
+                          <span>Chat on WhatsApp</span>
                         </a>
                       </div>
                     </div>
@@ -1088,6 +1123,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                     defaultProduct={selectedEnquiryProduct}
                     defaultCountry={selectedEnquiryCountry}
                     whatsappNumber={whatsappNum}
+                    whatsappMessage={whatsappDefaultMsg}
                     source="website"
                   />
                 </div>
@@ -1157,12 +1193,12 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                       <ArrowRight className="w-4 h-4" />
                     </button>
                     <a
-                      href={`https://wa.me/${whatsappNum}`}
+                      href={buildWhatsAppUrl(whatsappNum, whatsappDefaultMsg)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-6 py-3.5 rounded-[45px] bg-[#0B4654] text-white text-sm font-medium hover:bg-white hover:text-[#0B4654] transition-colors inline-flex items-center gap-2 whitespace-nowrap"
+                      className="px-6 py-3.5 rounded-[45px] bg-[#25D366] hover:bg-[#1EBE57] text-white text-sm font-semibold transition-colors inline-flex items-center gap-2.5 whitespace-nowrap shadow-sm"
                     >
-                      <MessageCircle className="w-4 h-4 text-[#FF6D45]" />
+                      <WhatsAppIcon className="w-4 h-4 shrink-0" />
                       <span>WhatsApp Desk</span>
                     </a>
                   </div>
@@ -1268,6 +1304,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         email={displayEmail}
         phone={displayPhone}
         whatsappNumber={whatsappNum}
+        whatsappDefaultMessage={whatsappDefaultMsg}
         onNavigate={onNavigate}
         onRequestQuote={() => scrollToEnquiry()}
       />
@@ -1278,6 +1315,8 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
             slug={activeProductSlug}
             allProducts={products}
             whatsappNumber={whatsappNum}
+            whatsappDefaultMessage={whatsappDefaultMsg}
+            companyEmail={displayEmail}
             onNavigate={onNavigate}
           />
         ) : activeBlogSlug ? (
@@ -1538,13 +1577,13 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                   </a>
                 )}
                 <a
-                  href={`https://wa.me/${whatsappNum}`}
+                  href={buildWhatsAppUrl(whatsappNum, whatsappDefaultMsg)}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="WhatsApp"
-                  className="w-10 h-10 rounded-full bg-white/10 hover:bg-[#FF6D45] flex items-center justify-center transition-colors"
+                  className="w-10 h-10 rounded-full bg-[#25D366] hover:bg-[#1EBE57] text-white flex items-center justify-center transition-colors shadow-sm"
                 >
-                  <MessageCircle className="w-4 h-4" />
+                  <WhatsAppIcon className="w-4 h-4" />
                 </a>
               </div>
             </div>
@@ -1633,7 +1672,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
               <div>
                 <span className="block text-xs text-[#9DAAA4]">Email</span>
                 <a
-                  href={`mailto:${displayEmail}`}
+                  href={buildCompanyMailto(undefined, undefined, displayEmail)}
                   className="text-white font-medium hover:text-[#FF6D45]"
                 >
                   {displayEmail}
@@ -1666,15 +1705,10 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         </div>
       </footer>
 
-      <WhatsAppAssistant
-        products={products}
+      <FloatingWhatsAppButton
         whatsappNumber={whatsappNum}
-        phone={displayPhone}
-        greeting={
-          whatsapp.greeting ||
-          'Welcome to ADDU GLOBAL ("Freshness Beyond Borders."). Ask about our fresh Indian fruits, vegetables, export packaging, or share your wholesale export requirement.'
-        }
-        onRequestQuote={() => scrollToEnquiry()}
+        message={whatsappDefaultMsg}
+        enabled={whatsapp.enabled !== false}
       />
     </div>
   );
